@@ -1,0 +1,1122 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ExternalLink, History, Plus } from 'lucide-react';
+import { UNIDAD_TODAS_ID } from '../config/constants';
+import { useAuth } from '../context/AuthContext';
+import { call } from '../services/api';
+import {
+  ApiError,
+  type DatosRamaDetailResponse,
+  type DatosRamaEditFields,
+  type DatosRamaItem,
+  type EspecialidadItem,
+  type ListDatosRamaResponse,
+  type ListEspecialidadesResponse,
+  type SocioParaSelect,
+} from '../types';
+import {
+  digitsOnly,
+  formatDateDisplay,
+  formatPercentage,
+  getJerarquiasForRamaAndRol,
+  getPatrullasForUnidad,
+  getProgresionesForRamaAndRol,
+  getUnidadesForFilter,
+  isLobatosOrRover,
+  isValidUrl,
+  resolveOptionName,
+  todayISO,
+} from '../utils/format';
+import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
+import {
+  ErrorBanner,
+  FormField,
+  SelectInput,
+  SwitchToggle,
+  TextAreaInput,
+  TextInput,
+} from '../components/ui/FormControls';
+import { HistoricoModal } from '../components/ui/HistoricoModal';
+import { Modal } from '../components/ui/Modal';
+import { StatCards, type StatItem } from '../components/ui/StatCards';
+import { SocioConsultaView } from '../components/SocioConsultaView';
+
+export const DatosRamasPage: React.FC = () => {
+  const { session, lists, t } = useAuth();
+
+  const canDatosUnidad = Boolean(session?.permisos.datosUnidad.ver);
+  const canEspecialidades = Boolean(session?.permisos.especialidades.ver);
+
+  const [activeTab, setActiveTab] = useState<'datosUnidad' | 'especialidades'>(
+    canDatosUnidad ? 'datosUnidad' : 'especialidades'
+  );
+
+  // Common controls
+  const [rama, setRama] = useState<string>(session?.alcance.rama || lists?.ramas[0] || 'Scout');
+  const [unidad, setUnidad] = useState<string>(session?.alcance.unidad || UNIDAD_TODAS_ID);
+  const [activos, setActivos] = useState<boolean>(true);
+  const [desde, setDesde] = useState<string>('');
+  const [hasta, setHasta] = useState<string>('');
+
+  // Datos Unidad state
+  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(null);
+  const [unidadLoading, setUnidadLoading] = useState(false);
+  const [unidadError, setUnidadError] = useState<string | null>(null);
+
+  // Especialidades state
+  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(null);
+  const [espLoading, setEspLoading] = useState(false);
+  const [espError, setEspError] = useState<string | null>(null);
+
+  // Datos Unidad 2-tab Modal
+  const [drModalOpen, setDrModalOpen] = useState(false);
+  const [drModalTab, setDrModalTab] = useState<'edicion' | 'consulta'>('edicion');
+  const [drDetail, setDrDetail] = useState<DatosRamaDetailResponse | null>(null);
+  const [drLoading, setDrLoading] = useState(false);
+  const [drError, setDrError] = useState<string | null>(null);
+  const [drForm, setDrForm] = useState<DatosRamaEditFields>({
+    fechaIngreso: '',
+    numeroPertenencia: '',
+    jerarquia: '',
+    patrulla: '',
+    promesa: 'No',
+    progresion: '',
+    lealtad: 'No',
+    investidura: 'No',
+    legajo: '',
+  });
+  const [drFieldErrors, setDrFieldErrors] = useState<Record<string, string>>({});
+  const [drSaveError, setDrSaveError] = useState<string | null>(null);
+  const [drSaving, setDrSaving] = useState(false);
+
+  // Especialidad Modal
+  const [espModalOpen, setEspModalOpen] = useState(false);
+  const [espEditingId, setEspEditingId] = useState<string | null>(null);
+  const [espReadOnly, setEspReadOnly] = useState(false);
+  const [espSocios, setEspSocios] = useState<SocioParaSelect[]>([]);
+  const [espForm, setEspForm] = useState({
+    idSocio: '',
+    area: '',
+    especialidad: '',
+    fechaEntrega: todayISO(),
+    observaciones: '',
+  });
+  const [espFieldErrors, setEspFieldErrors] = useState<Record<string, string>>({});
+  const [espSaveError, setEspSaveError] = useState<string | null>(null);
+  const [espSaving, setEspSaving] = useState(false);
+
+  // Historico Modal
+  const [historicoOpen, setHistoricoOpen] = useState(false);
+
+  const todasRamas = Boolean(session?.alcance.todasRamas);
+
+  const filterUnidades = useMemo(() => {
+    if (!lists) return [];
+    return getUnidadesForFilter(lists, rama);
+  }, [lists, rama]);
+
+  const handleRamaChange = (newRama: string) => {
+    setRama(newRama);
+    if (lists) {
+      const units = getUnidadesForFilter(lists, newRama);
+      const nonTodas = units.find((u) => u.id !== UNIDAD_TODAS_ID);
+      setUnidad(nonTodas ? nonTodas.id : UNIDAD_TODAS_ID);
+    }
+  };
+
+  const fetchTabData = useCallback(async () => {
+    const params = {
+      rama,
+      unidad,
+      activo: activos,
+      ...(desde ? { desde } : {}),
+      ...(hasta ? { hasta } : {}),
+    };
+
+    if (activeTab === 'datosUnidad' && canDatosUnidad) {
+      setUnidadLoading(true);
+      setUnidadError(null);
+      try {
+        const res = await call<ListDatosRamaResponse>('listDatosRama', params);
+        setUnidadData(res);
+      } catch (err) {
+        setUnidadError(
+          err instanceof ApiError ? err.message : 'No se pudieron cargar los datos de unidad.'
+        );
+      } finally {
+        setUnidadLoading(false);
+      }
+    } else if (activeTab === 'especialidades' && canEspecialidades) {
+      setEspLoading(true);
+      setEspError(null);
+      try {
+        const res = await call<ListEspecialidadesResponse>('listEspecialidades', params);
+        setEspData(res);
+      } catch (err) {
+        setEspError(
+          err instanceof ApiError ? err.message : 'No se pudieron cargar las especialidades.'
+        );
+      } finally {
+        setEspLoading(false);
+      }
+    }
+  }, [activeTab, rama, unidad, activos, desde, hasta, canDatosUnidad, canEspecialidades]);
+
+  useEffect(() => {
+    void fetchTabData();
+  }, [fetchTabData]);
+
+  // Open Datos Unidad 2-tab modal
+  const openDatosUnidadModal = useCallback(async (row: DatosRamaItem) => {
+    setDrModalOpen(true);
+    setDrLoading(true);
+    setDrError(null);
+    setDrSaveError(null);
+    setDrFieldErrors({});
+    setDrDetail(null);
+    setDrModalTab(row.editable ? 'edicion' : 'consulta');
+
+    try {
+      const res = await call<DatosRamaDetailResponse>('getDatosRama', { id: row.id });
+      setDrDetail(res);
+      const reg = res.registro;
+      setDrForm({
+        fechaIngreso: reg.fechaIngreso || '',
+        numeroPertenencia: reg.numeroPertenencia || '',
+        jerarquia: reg.jerarquia || '',
+        patrulla: reg.patrulla || '',
+        promesa: reg.promesa || 'No',
+        progresion: reg.progresion || '',
+        lealtad: reg.lealtad || 'No',
+        investidura: reg.investidura || 'No',
+        legajo: reg.legajo || '',
+      });
+      if (!reg.editable || res.socio.activo !== 'Sí') {
+        setDrModalTab('consulta');
+      }
+    } catch (err) {
+      setDrError(
+        err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del registro.'
+      );
+    } finally {
+      setDrLoading(false);
+    }
+  }, []);
+
+  const handleSaveDatosRama = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!drDetail) return;
+    setDrSaveError(null);
+    const errs: Record<string, string> = {};
+    if (drForm.numeroPertenencia && !/^\d{1,4}$/.test(drForm.numeroPertenencia)) {
+      errs.numeroPertenencia = 'Hasta 4 dígitos numéricos.';
+    }
+    if (drForm.legajo && !isValidUrl(drForm.legajo)) {
+      errs.legajo = 'Ingresá una URL válida (http:// o https://).';
+    }
+    if (Object.keys(errs).length > 0) {
+      setDrFieldErrors(errs);
+      return;
+    }
+
+    setDrSaving(true);
+    try {
+      await call('saveDatosRama', {
+        id: drDetail.registro.id,
+        registro: drForm,
+      });
+      setDrModalOpen(false);
+      await fetchTabData();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.fields) setDrFieldErrors(err.fields);
+        setDrSaveError(err.message);
+      } else {
+        setDrSaveError('No se pudo guardar el registro.');
+      }
+    } finally {
+      setDrSaving(false);
+    }
+  };
+
+  // Open Especialidad Modal (create or edit/view)
+  const openEspecialidadModal = useCallback(
+    async (existing?: EspecialidadItem) => {
+      setEspModalOpen(true);
+      setEspSaveError(null);
+      setEspFieldErrors({});
+
+      if (existing) {
+        setEspEditingId(existing.id);
+        setEspReadOnly(!existing.editable);
+        setEspForm({
+          idSocio: existing.idSocio,
+          area: existing.area,
+          especialidad: existing.especialidad,
+          fechaEntrega: existing.fechaEntrega,
+          observaciones: existing.observaciones,
+        });
+        setEspSocios([{ idSocio: existing.idSocio, nombres: existing.nombres }]);
+      } else {
+        setEspEditingId(null);
+        setEspReadOnly(false);
+        setEspForm({
+          idSocio: '',
+          area: lists?.areas[0] ?? '',
+          especialidad: '',
+          fechaEntrega: todayISO(),
+          observaciones: '',
+        });
+      }
+
+      try {
+        const list = await call<SocioParaSelect[]>('getSociosParaEspecialidad', {
+          rama,
+          unidad,
+        });
+        if (existing && !list.some((s) => s.idSocio === existing.idSocio)) {
+          setEspSocios([{ idSocio: existing.idSocio, nombres: existing.nombres }, ...list]);
+        } else {
+          setEspSocios(list);
+          if (!existing && list.length > 0) {
+            setEspForm((prev) => ({ ...prev, idSocio: list[0].idSocio }));
+          }
+        }
+      } catch {
+        // Keep fallback
+      }
+    },
+    [lists, rama, unidad]
+  );
+
+  const handleSaveEspecialidad = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setEspSaveError(null);
+    const errs: Record<string, string> = {};
+    if (!espForm.idSocio) errs.idSocio = 'Seleccioná un socio.';
+    if (!espForm.area) errs.area = 'Seleccioná un área.';
+    if (!espForm.especialidad.trim()) errs.especialidad = 'Ingresá la especialidad.';
+    if (!espForm.fechaEntrega) errs.fechaEntrega = 'Seleccioná la fecha de entrega.';
+    if (espForm.observaciones.length > 250) errs.observaciones = 'Máximo 250 caracteres.';
+    if (Object.keys(errs).length > 0) {
+      setEspFieldErrors(errs);
+      return;
+    }
+
+    setEspSaving(true);
+    try {
+      await call('saveEspecialidad', {
+        id: espEditingId,
+        ...espForm,
+      });
+      setEspModalOpen(false);
+      await fetchTabData();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.fields) setEspFieldErrors(err.fields);
+        setEspSaveError(err.message);
+      } else {
+        setEspSaveError('No se pudo guardar la especialidad.');
+      }
+    } finally {
+      setEspSaving(false);
+    }
+  };
+
+  const activeCarteles =
+    activeTab === 'datosUnidad' ? unidadData?.carteles : espData?.carteles;
+
+  const statItems: StatItem[] = useMemo(
+    () => [
+      { label: 'Rama', value: activeCarteles?.rama ?? rama, emphasis: true },
+      {
+        label: 'Unidad',
+        value: resolveOptionName(lists?.unidades, activeCarteles?.unidad ?? unidad),
+      },
+      { label: 'Beneficiarios', value: activeCarteles?.beneficiarios ?? '—' },
+      { label: 'Dirigentes', value: activeCarteles?.dirigentes ?? '—' },
+    ],
+    [activeCarteles, rama, unidad, lists]
+  );
+
+  const hideLealtadInvestidura = isLobatosOrRover(rama);
+
+  const datosUnidadColumns: TableColumn<DatosRamaItem>[] = useMemo(() => {
+    const cols: TableColumn<DatosRamaItem>[] = [
+      { key: 'nombres', header: 'Nombres y Apellidos', accessor: (r) => r.nombres },
+      {
+        key: 'unidad',
+        header: 'Unidad',
+        accessor: (r) => resolveOptionName(lists?.unidades, r.unidad),
+      },
+      {
+        key: 'fechaIngreso',
+        header: 'Fecha de ingreso',
+        accessor: (r) => formatDateDisplay(r.fechaIngreso),
+        tabular: true,
+      },
+      {
+        key: 'numeroPertenencia',
+        header: 'N° Pertenencia',
+        accessor: (r) => r.numeroPertenencia || '—',
+        tabular: true,
+      },
+      { key: 'rol', header: 'Rol', accessor: (r) => r.rol || '—' },
+      {
+        key: 'jerarquia',
+        header: 'Jerarquía',
+        accessor: (r) => resolveOptionName(lists?.jerarquias, r.jerarquia),
+      },
+      {
+        key: 'patrulla',
+        header: 'Patrulla',
+        accessor: (r) => resolveOptionName(lists?.patrullas, r.patrulla),
+      },
+      { key: 'promesa', header: 'Promesa', accessor: (r) => r.promesa || '—' },
+      {
+        key: 'progresion',
+        header: 'Progresión',
+        accessor: (r) => resolveOptionName(lists?.progresiones, r.progresion),
+      },
+    ];
+
+    if (!hideLealtadInvestidura) {
+      cols.push(
+        {
+          key: 'lealtad',
+          header: 'Lealtad a la Patrulla',
+          accessor: (r) => (r.rol === 'Dirigente' ? '—' : r.lealtad || '—'),
+        },
+        {
+          key: 'investidura',
+          header: 'Investidura Guía/Sub Guía',
+          accessor: (r) => (r.rol === 'Dirigente' ? '—' : r.investidura || '—'),
+        }
+      );
+    }
+
+    cols.push(
+      {
+        key: 'legajo',
+        header: 'Legajo',
+        accessor: (r) => (r.legajo ? 'Disponible' : '—'),
+        render: (r) =>
+          r.legajo ? (
+            <a
+              href={r.legajo}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-[#1B5E3F] hover:underline font-medium"
+            >
+              <span>Abrir</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          ) : (
+            <span className="text-[#78857C]">—</span>
+          ),
+      },
+      {
+        key: 'asistencias',
+        header: 'Asistencias',
+        accessor: (r) => r.asistencias ?? '—',
+        align: 'right',
+        tabular: true,
+      },
+      {
+        key: 'sabados',
+        header: 'Sábados de actividad',
+        accessor: (r) => r.sabados ?? '—',
+        align: 'right',
+        tabular: true,
+      },
+      {
+        key: 'porcentaje',
+        header: '% Asistencia',
+        accessor: (r) => formatPercentage(r.porcentaje),
+        align: 'right',
+        tabular: true,
+      }
+    );
+
+    return cols;
+  }, [lists, hideLealtadInvestidura]);
+
+  const datosUnidadActions: RowAction<DatosRamaItem>[] = useMemo(
+    () => [
+      {
+        label: 'Editar datos',
+        visible: (r) => r.editable,
+        onClick: (r) => void openDatosUnidadModal(r),
+      },
+      {
+        label: 'Consultar ficha',
+        visible: (r) => !r.editable,
+        onClick: (r) => void openDatosUnidadModal(r),
+      },
+    ],
+    [openDatosUnidadModal]
+  );
+
+  const espColumns: TableColumn<EspecialidadItem>[] = useMemo(
+    () => [
+      { key: 'nombres', header: 'Nombres y Apellidos', accessor: (r) => r.nombres },
+      { key: 'area', header: 'Área', accessor: (r) => r.area },
+      { key: 'especialidad', header: 'Especialidad', accessor: (r) => r.especialidad },
+      {
+        key: 'fechaEntrega',
+        header: 'Fecha de Entrega',
+        accessor: (r) => formatDateDisplay(r.fechaEntrega),
+        tabular: true,
+      },
+      {
+        key: 'observaciones',
+        header: 'Observaciones',
+        accessor: (r) => r.observaciones || '—',
+      },
+    ],
+    []
+  );
+
+  const espActions: RowAction<EspecialidadItem>[] = useMemo(
+    () => [
+      {
+        label: 'Editar especialidad',
+        visible: (r) => r.editable,
+        onClick: (r) => void openEspecialidadModal(r),
+      },
+      {
+        label: 'Ver detalle',
+        visible: (r) => !r.editable,
+        onClick: (r) => void openEspecialidadModal(r),
+      },
+    ],
+    [openEspecialidadModal]
+  );
+
+  // Modal dependent dropdowns for Datos Unidad edit
+  const modalRama = drDetail?.registro.rama ?? rama;
+  const modalUnidad = drDetail?.socio.unidad ?? unidad;
+  const modalRol = drDetail?.registro.rol ?? 'Beneficiario';
+  const isModalDirigente = modalRol === 'Dirigente';
+  const hideModalLealtadInv = isModalDirigente || isLobatosOrRover(modalRama);
+  const canEditModal = Boolean(
+    drDetail?.registro.editable && drDetail?.socio.activo === 'Sí'
+  );
+
+  const modalJerarquias = useMemo(() => {
+    if (!lists) return [];
+    return getJerarquiasForRamaAndRol(lists, modalRama, modalRol);
+  }, [lists, modalRama, modalRol]);
+
+  const modalProgresiones = useMemo(() => {
+    if (!lists) return [];
+    return getProgresionesForRamaAndRol(lists, modalRama, modalRol);
+  }, [lists, modalRama, modalRol]);
+
+  const modalPatrullas = useMemo(() => {
+    if (!lists) return [];
+    return getPatrullasForUnidad(lists, modalRama, modalUnidad);
+  }, [lists, modalRama, modalUnidad]);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
+            {t('datosRamas.titulo')}
+          </h1>
+          <p className="text-sm text-[#55635A]">{t('datosRamas.subtitulo')}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setHistoricoOpen(true)}
+            className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+          >
+            <History className="w-4 h-4 text-[#55635A]" />
+            <span>Ver Histórico</span>
+          </button>
+
+          {activeTab === 'especialidades' && session?.permisos.especialidades.otorgar && (
+            <button
+              type="button"
+              onClick={() => void openEspecialidadModal()}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Otorgar Especialidad</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div
+        role="tablist"
+        aria-label="Secciones de Datos Ramas"
+        className="inline-flex p-1 bg-[#EAEFEA] rounded-lg border border-[#DCE2DC]"
+      >
+        {canDatosUnidad && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'datosUnidad'}
+            onClick={() => setActiveTab('datosUnidad')}
+            className={`min-h-[38px] px-4 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'datosUnidad'
+                ? 'bg-white text-[#18201B] shadow-xs'
+                : 'text-[#55635A] hover:text-[#18201B]'
+            }`}
+          >
+            Datos Unidad
+          </button>
+        )}
+        {canEspecialidades && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'especialidades'}
+            onClick={() => setActiveTab('especialidades')}
+            className={`min-h-[38px] px-4 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'especialidades'
+                ? 'bg-white text-[#18201B] shadow-xs'
+                : 'text-[#55635A] hover:text-[#18201B]'
+            }`}
+          >
+            Especialidades
+          </button>
+        )}
+      </div>
+
+      {/* Common Filter Bar */}
+      <div className="bg-white border border-[#DCE2DC] rounded-lg p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <FormField label="Rama" htmlFor="dr-rama">
+            <SelectInput
+              id="dr-rama"
+              value={rama}
+              disabled={!todasRamas}
+              onChange={(e) => handleRamaChange(e.target.value)}
+            >
+              {(lists?.ramas ?? [rama]).map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField label="Unidad" htmlFor="dr-unidad">
+            <SelectInput
+              id="dr-unidad"
+              value={unidad}
+              disabled={!todasRamas}
+              onChange={(e) => setUnidad(e.target.value)}
+            >
+              {filterUnidades.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nombre}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField label="Período desde" htmlFor="dr-desde">
+            <TextInput
+              id="dr-desde"
+              type="date"
+              value={desde}
+              onChange={(e) => setDesde(e.target.value)}
+            />
+          </FormField>
+
+          <FormField label="Período hasta" htmlFor="dr-hasta">
+            <TextInput
+              id="dr-hasta"
+              type="date"
+              value={hasta}
+              onChange={(e) => setHasta(e.target.value)}
+            />
+          </FormField>
+
+          <div className="flex items-center justify-between gap-2 pb-0.5">
+            <SwitchToggle
+              id="dr-activos"
+              checked={activos}
+              onChange={setActivos}
+              label="Activos"
+            />
+            {(desde || hasta) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDesde('');
+                  setHasta('');
+                }}
+                className="text-xs font-medium text-[#1B5E3F] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Estado actual
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <StatCards items={statItems} columns={4} />
+
+      {activeTab === 'datosUnidad' ? (
+        <DataTable
+          data={unidadData?.items ?? []}
+          columns={datosUnidadColumns}
+          getRowKey={(r) => r.id}
+          actions={datosUnidadActions}
+          loading={unidadLoading}
+          error={unidadError}
+          onRetry={() => void fetchTabData()}
+          searchPlaceholder="Buscar por nombre o patrulla..."
+          emptyTitle="Sin registros en esta unidad"
+          emptyDescription="No hay socios que coincidan con los filtros seleccionados."
+        />
+      ) : (
+        <DataTable
+          data={espData?.items ?? []}
+          columns={espColumns}
+          getRowKey={(r) => r.id}
+          actions={espActions}
+          loading={espLoading}
+          error={espError}
+          onRetry={() => void fetchTabData()}
+          searchPlaceholder="Buscar por nombre, área o especialidad..."
+          emptyTitle="Sin especialidades registradas"
+          emptyDescription="No se encontraron especialidades para el período y unidad seleccionados."
+        />
+      )}
+
+      {/* 2-tab Modal for Datos Unidad */}
+      <Modal
+        open={drModalOpen}
+        onClose={() => !drSaving && setDrModalOpen(false)}
+        title={drDetail?.registro.nombres || 'Datos de Unidad'}
+        subtitle={
+          drDetail
+            ? `${drDetail.registro.rama} · ${drDetail.registro.rol}`
+            : undefined
+        }
+        size="xl"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={drSaving}
+              onClick={() => setDrModalOpen(false)}
+              className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
+            >
+              Cerrar
+            </button>
+            {drModalTab === 'edicion' && canEditModal && (
+              <button
+                type="submit"
+                form="datos-rama-form"
+                disabled={drSaving}
+                className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              >
+                {drSaving ? 'Guardando...' : 'Guardar cambios'}
+              </button>
+            )}
+          </>
+        }
+      >
+        {drLoading ? (
+          <div className="py-8 text-sm text-[#5B6860] text-center">Cargando información...</div>
+        ) : drError ? (
+          <ErrorBanner message={drError} />
+        ) : drDetail ? (
+          <div className="space-y-5">
+            <div
+              role="tablist"
+              className="inline-flex p-1 bg-[#EAEFEA] rounded-lg border border-[#DCE2DC]"
+            >
+              {canEditModal && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={drModalTab === 'edicion'}
+                  onClick={() => setDrModalTab('edicion')}
+                  className={`min-h-[36px] px-4 py-1 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+                    drModalTab === 'edicion'
+                      ? 'bg-white text-[#18201B] shadow-xs'
+                      : 'text-[#55635A] hover:text-[#18201B]'
+                  }`}
+                >
+                  Edición
+                </button>
+              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drModalTab === 'consulta'}
+                onClick={() => setDrModalTab('consulta')}
+                className={`min-h-[36px] px-4 py-1 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+                  drModalTab === 'consulta'
+                    ? 'bg-white text-[#18201B] shadow-xs'
+                    : 'text-[#55635A] hover:text-[#18201B]'
+                }`}
+              >
+                Consulta
+              </button>
+            </div>
+
+            {drModalTab === 'edicion' && canEditModal ? (
+              <form
+                id="datos-rama-form"
+                onSubmit={handleSaveDatosRama}
+                className="space-y-5"
+              >
+                {drSaveError && <ErrorBanner message={drSaveError} />}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#FAFBF9] border border-[#E5EAE5] rounded-lg p-3.5 text-sm">
+                  <div>
+                    <span className="text-xs text-[#5B6860] block">Rama</span>
+                    <span className="font-medium text-[#18201B]">{drDetail.registro.rama}</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-[#5B6860] block">Nombres y Apellidos</span>
+                    <span className="font-medium text-[#18201B]">{drDetail.registro.nombres}</span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-[#5B6860] block">Rol</span>
+                    <span className="font-medium text-[#18201B]">{drDetail.registro.rol}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <FormField label="Fecha de ingreso" htmlFor="dr-f-ingreso">
+                    <TextInput
+                      id="dr-f-ingreso"
+                      type="date"
+                      value={drForm.fechaIngreso}
+                      onChange={(e) =>
+                        setDrForm((p) => ({ ...p, fechaIngreso: e.target.value }))
+                      }
+                      disabled={drSaving}
+                    />
+                  </FormField>
+
+                  <FormField
+                    label="Número de Pertenencia"
+                    htmlFor="dr-f-pert"
+                    error={drFieldErrors.numeroPertenencia}
+                    helpText="Hasta 4 dígitos."
+                  >
+                    <TextInput
+                      id="dr-f-pert"
+                      inputMode="numeric"
+                      value={drForm.numeroPertenencia}
+                      onChange={(e) =>
+                        setDrForm((p) => ({
+                          ...p,
+                          numeroPertenencia: digitsOnly(e.target.value, 4),
+                        }))
+                      }
+                      hasError={Boolean(drFieldErrors.numeroPertenencia)}
+                      disabled={drSaving}
+                    />
+                  </FormField>
+
+                  <FormField label="Jerarquía" htmlFor="dr-f-jer">
+                    <SelectInput
+                      id="dr-f-jer"
+                      value={drForm.jerarquia}
+                      onChange={(e) =>
+                        setDrForm((p) => ({ ...p, jerarquia: e.target.value }))
+                      }
+                      disabled={drSaving}
+                    >
+                      <option value="">Sin asignar</option>
+                      {modalJerarquias.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.nombre}
+                        </option>
+                      ))}
+                    </SelectInput>
+                  </FormField>
+
+                  {!isModalDirigente && (
+                    <FormField label="Patrulla" htmlFor="dr-f-pat">
+                      <SelectInput
+                        id="dr-f-pat"
+                        value={drForm.patrulla}
+                        onChange={(e) =>
+                          setDrForm((p) => ({ ...p, patrulla: e.target.value }))
+                        }
+                        disabled={drSaving}
+                      >
+                        <option value="">Sin asignar</option>
+                        {modalPatrullas.map((pt) => (
+                          <option key={pt.id} value={pt.id}>
+                            {pt.nombre}
+                          </option>
+                        ))}
+                      </SelectInput>
+                    </FormField>
+                  )}
+
+                  <FormField label="Promesa" htmlFor="dr-f-prom">
+                    <SelectInput
+                      id="dr-f-prom"
+                      value={drForm.promesa}
+                      onChange={(e) =>
+                        setDrForm((p) => ({ ...p, promesa: e.target.value }))
+                      }
+                      disabled={drSaving}
+                    >
+                      <option value="Sí">Sí</option>
+                      <option value="No">No</option>
+                    </SelectInput>
+                  </FormField>
+
+                  <FormField label="Progresión" htmlFor="dr-f-prog">
+                    <SelectInput
+                      id="dr-f-prog"
+                      value={drForm.progresion}
+                      onChange={(e) =>
+                        setDrForm((p) => ({ ...p, progresion: e.target.value }))
+                      }
+                      disabled={drSaving}
+                    >
+                      <option value="">Sin asignar</option>
+                      {modalProgresiones.map((pg) => (
+                        <option key={pg.id} value={pg.id}>
+                          {pg.nombre}
+                        </option>
+                      ))}
+                    </SelectInput>
+                  </FormField>
+
+                  {!hideModalLealtadInv && (
+                    <>
+                      <FormField label="Lealtad a la Patrulla" htmlFor="dr-f-leal">
+                        <SelectInput
+                          id="dr-f-leal"
+                          value={drForm.lealtad}
+                          onChange={(e) =>
+                            setDrForm((p) => ({ ...p, lealtad: e.target.value }))
+                          }
+                          disabled={drSaving}
+                        >
+                          <option value="Sí">Sí</option>
+                          <option value="No">No</option>
+                        </SelectInput>
+                      </FormField>
+
+                      <FormField
+                        label="Investidura Guía/Sub Guía"
+                        htmlFor="dr-f-inv"
+                      >
+                        <SelectInput
+                          id="dr-f-inv"
+                          value={drForm.investidura}
+                          onChange={(e) =>
+                            setDrForm((p) => ({ ...p, investidura: e.target.value }))
+                          }
+                          disabled={drSaving}
+                        >
+                          <option value="Sí">Sí</option>
+                          <option value="No">No</option>
+                        </SelectInput>
+                      </FormField>
+                    </>
+                  )}
+
+                  <FormField
+                    label="Legajo (enlace URL)"
+                    htmlFor="dr-f-legajo"
+                    error={drFieldErrors.legajo}
+                    className="sm:col-span-2"
+                  >
+                    <div className="flex gap-2">
+                      <TextInput
+                        id="dr-f-legajo"
+                        type="url"
+                        placeholder="https://..."
+                        value={drForm.legajo}
+                        onChange={(e) =>
+                          setDrForm((p) => ({ ...p, legajo: e.target.value }))
+                        }
+                        hasError={Boolean(drFieldErrors.legajo)}
+                        disabled={drSaving}
+                      />
+                      {drForm.legajo && isValidUrl(drForm.legajo) && (
+                        <a
+                          href={drForm.legajo}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[42px] px-3 inline-flex items-center gap-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#1B5E3F] rounded-md hover:bg-[#F3F5F3] whitespace-nowrap shrink-0"
+                        >
+                          <span>Abrir</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  </FormField>
+                </div>
+              </form>
+            ) : (
+              <SocioConsultaView
+                socio={drDetail.socio}
+                responsables={drDetail.responsables}
+              />
+            )}
+          </div>
+        ) : null}
+      </Modal>
+
+      {/* Especialidad Form Modal */}
+      <Modal
+        open={espModalOpen}
+        onClose={() => !espSaving && setEspModalOpen(false)}
+        title={
+          espReadOnly
+            ? 'Detalle de Especialidad'
+            : espEditingId
+              ? 'Editar Especialidad'
+              : 'Otorgar Especialidad'
+        }
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={espSaving}
+              onClick={() => setEspModalOpen(false)}
+              className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
+            >
+              {espReadOnly ? 'Cerrar' : 'Cancelar'}
+            </button>
+            {!espReadOnly && (
+              <button
+                type="submit"
+                form="especialidad-form"
+                disabled={espSaving}
+                className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              >
+                {espSaving ? 'Guardando...' : 'Guardar'}
+              </button>
+            )}
+          </>
+        }
+      >
+        <form id="especialidad-form" onSubmit={handleSaveEspecialidad} className="space-y-4">
+          {espSaveError && <ErrorBanner message={espSaveError} />}
+
+          <FormField
+            label="Socio"
+            htmlFor="esp-socio"
+            required
+            error={espFieldErrors.idSocio}
+          >
+            <SelectInput
+              id="esp-socio"
+              value={espForm.idSocio}
+              onChange={(e) => setEspForm((p) => ({ ...p, idSocio: e.target.value }))}
+              hasError={Boolean(espFieldErrors.idSocio)}
+              disabled={espReadOnly || espSaving}
+            >
+              <option value="">Seleccionar beneficiario...</option>
+              {espSocios.map((s) => (
+                <option key={s.idSocio} value={s.idSocio}>
+                  {s.nombres}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField
+            label="Área"
+            htmlFor="esp-area"
+            required
+            error={espFieldErrors.area}
+          >
+            <SelectInput
+              id="esp-area"
+              value={espForm.area}
+              onChange={(e) => setEspForm((p) => ({ ...p, area: e.target.value }))}
+              hasError={Boolean(espFieldErrors.area)}
+              disabled={espReadOnly || espSaving}
+            >
+              <option value="">Seleccionar área...</option>
+              {(lists?.areas ?? []).map((area) => (
+                <option key={area} value={area}>
+                  {area}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField
+            label="Especialidad"
+            htmlFor="esp-nombre"
+            required
+            error={espFieldErrors.especialidad}
+          >
+            <TextInput
+              id="esp-nombre"
+              value={espForm.especialidad}
+              onChange={(e) =>
+                setEspForm((p) => ({ ...p, especialidad: e.target.value }))
+              }
+              hasError={Boolean(espFieldErrors.especialidad)}
+              disabled={espReadOnly || espSaving}
+            />
+          </FormField>
+
+          <FormField
+            label="Fecha de Entrega"
+            htmlFor="esp-fecha"
+            required
+            error={espFieldErrors.fechaEntrega}
+          >
+            <TextInput
+              id="esp-fecha"
+              type="date"
+              value={espForm.fechaEntrega}
+              onChange={(e) =>
+                setEspForm((p) => ({ ...p, fechaEntrega: e.target.value }))
+              }
+              hasError={Boolean(espFieldErrors.fechaEntrega)}
+              disabled={espReadOnly || espSaving}
+            />
+          </FormField>
+
+          <FormField
+            label="Observaciones"
+            htmlFor="esp-obs"
+            error={espFieldErrors.observaciones}
+            helpText={`${espForm.observaciones.length}/250 caracteres`}
+          >
+            <TextAreaInput
+              id="esp-obs"
+              rows={3}
+              maxLength={250}
+              value={espForm.observaciones}
+              onChange={(e) =>
+                setEspForm((p) => ({ ...p, observaciones: e.target.value }))
+              }
+              hasError={Boolean(espFieldErrors.observaciones)}
+              disabled={espReadOnly || espSaving}
+            />
+          </FormField>
+        </form>
+      </Modal>
+
+      <HistoricoModal
+        open={historicoOpen}
+        onClose={() => setHistoricoOpen(false)}
+        modulo={activeTab === 'datosUnidad' ? 'datosUnidad' : 'especialidades'}
+        titulo={activeTab === 'datosUnidad' ? 'Datos Unidad' : 'Especialidades'}
+        rama={rama}
+        unidad={unidad}
+      />
+    </div>
+  );
+};

@@ -1,0 +1,196 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { History, Plus } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { call } from '../services/api';
+import {
+  ApiError,
+  type ListSociosResponse,
+  type SocioSummary,
+} from '../types';
+import { resolveOptionName } from '../utils/format';
+import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
+import { HistoricoModal } from '../components/ui/HistoricoModal';
+import { StatCards, type StatItem } from '../components/ui/StatCards';
+import { useSocioModals } from '../components/SocioModals';
+
+interface SociosPageProps {
+  initialSocioId?: string | null;
+  onConsumeInitialSocio?: () => void;
+}
+
+export const SociosPage: React.FC<SociosPageProps> = ({
+  initialSocioId,
+  onConsumeInitialSocio,
+}) => {
+  const { session, lists, t } = useAuth();
+  const [data, setData] = useState<ListSociosResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [historicoOpen, setHistoricoOpen] = useState(false);
+
+  const fetchSocios = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await call<ListSociosResponse>('listSocios', {});
+      setData(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'No se pudo cargar la lista de socios.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchSocios();
+  }, [fetchSocios]);
+
+  const { openDetail, openNewForm, modals } = useSocioModals({
+    onSaved: fetchSocios,
+    readOnly: !session?.permisos.socios.editar,
+  });
+
+  useEffect(() => {
+    if (initialSocioId) {
+      void openDetail(initialSocioId);
+      onConsumeInitialSocio?.();
+    }
+  }, [initialSocioId, openDetail, onConsumeInitialSocio]);
+
+  const statItems: StatItem[] = useMemo(
+    () => [
+      { label: 'Total socios (activos)', value: data?.totales.socios ?? '—', emphasis: true },
+      { label: 'Asegurados', value: data?.totales.asegurados ?? '—' },
+    ],
+    [data]
+  );
+
+  const columns: TableColumn<SocioSummary>[] = useMemo(
+    () => [
+      {
+        key: 'activo',
+        header: 'Activo',
+        accessor: (r) => r.activo,
+        render: (r) => (
+          <span className={r.activo === 'Sí' ? 'text-[#1B5E3F] font-medium' : 'text-[#66736A]'}>
+            {r.activo}
+          </span>
+        ),
+      },
+      {
+        key: 'nombres',
+        header: 'Nombres y Apellidos',
+        accessor: (r) => r.nombres,
+      },
+      {
+        key: 'dni',
+        header: 'DNI',
+        accessor: (r) => r.dni,
+        tabular: true,
+      },
+      {
+        key: 'rama',
+        header: 'Rama',
+        accessor: (r) => r.rama,
+      },
+      {
+        key: 'unidad',
+        header: 'Unidad',
+        accessor: (r) => resolveOptionName(lists?.unidades, r.unidad),
+      },
+      {
+        key: 'edad',
+        header: 'Edad',
+        accessor: (r) => r.edad,
+        align: 'right',
+        tabular: true,
+      },
+      {
+        key: 'posicion',
+        header: 'Posición',
+        accessor: (r) => r.posicion,
+      },
+      {
+        key: 'seguro',
+        header: 'Seguro',
+        accessor: (r) => r.seguro,
+        render: (r) => (
+          <span className={r.seguro === 'Sí' ? 'text-[#18201B]' : 'text-[#B91C1C] font-medium'}>
+            {r.seguro}
+          </span>
+        ),
+      },
+    ],
+    [lists]
+  );
+
+  const rowActions: RowAction<SocioSummary>[] = useMemo(
+    () => [
+      {
+        label: 'Ver ficha',
+        onClick: (row) => void openDetail(row.id),
+      },
+    ],
+    [openDetail]
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
+            {t('socios.titulo')}
+          </h1>
+          <p className="text-sm text-[#55635A]">{t('socios.subtitulo')}</p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {session?.permisos.historico?.socios !== false && (
+            <button
+              type="button"
+              onClick={() => setHistoricoOpen(true)}
+              className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <History className="w-4 h-4 text-[#55635A]" />
+              <span>Ver Histórico</span>
+            </button>
+          )}
+          {session?.permisos.socios.crear && (
+            <button
+              type="button"
+              onClick={openNewForm}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>+ Nuevo Socio</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <StatCards items={statItems} columns={2} />
+
+      <DataTable
+        data={data?.items ?? []}
+        columns={columns}
+        getRowKey={(r) => r.id}
+        actions={rowActions}
+        loading={loading}
+        error={error}
+        onRetry={() => void fetchSocios()}
+        searchPlaceholder="Buscar por nombre o DNI..."
+        emptyTitle="No hay socios cargados"
+        emptyDescription="Cuando se registren socios en el grupo aparecerán en este listado."
+      />
+
+      {modals}
+
+      <HistoricoModal
+        open={historicoOpen}
+        onClose={() => setHistoricoOpen(false)}
+        modulo="socios"
+        titulo="Socios"
+      />
+    </div>
+  );
+};
