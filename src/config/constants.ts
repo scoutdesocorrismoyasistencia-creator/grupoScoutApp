@@ -1,7 +1,9 @@
-export const BACKEND_URL = 'https://script.google.com/macros/s/REEMPLAZAR_POR_URL_DEL_WEB_APP/exec';
+export const BACKEND_URL =
+  'https://script.google.com/macros/s/AKfycbwS0dWJHr-cMhlMGimPe3jFkm5VmHSsSbD0O6mzaHkEU8E4ixw9kVDzIejhZVxTXymE/exec';
 
-export const GOOGLE_CLIENT_ID = 'REEMPLAZAR_POR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+export const GOOGLE_CLIENT_ID =
+  '96547200435-inh8e9heitr8oemf3gnhkhodb5a35sdm.apps.googleusercontent.com';
 
-export const USE_MOCK = true;
+export const REAL_ACTIONS: readonly string[] = ['getSession', 'getConfig', 'getLists'];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

@@ -9,10 +9,8 @@ import {
   Shield,
   Users,
 } from 'lucide-react';
-import { USE_MOCK } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
 import type { PageId } from '../types';
-import { MockPersonaSwitcher } from './MockPersonaSwitcher';
 
 interface NavItem {
   id: PageId;
@@ -103,12 +101,7 @@ export const Layout: React.FC<LayoutProps> = ({
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#E6EAE6] space-y-3">
-          {USE_MOCK && (
-            <div className="px-1">
-              <MockPersonaSwitcher />
-            </div>
-          )}
+        <div className="p-3 border-t border-[#E6EAE6]">
           <button
             type="button"
             onClick={logout}
@@ -142,11 +135,6 @@ export const Layout: React.FC<LayoutProps> = ({
       {/* Main Content */}
       <main className="flex-1 md:pl-60 lg:pl-64 pb-20 md:pb-8">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
-          {USE_MOCK && (
-            <div className="md:hidden mb-4 pb-3 border-b border-[#E5EAE5]">
-              <MockPersonaSwitcher compact />
-            </div>
-          )}
           {children}
         </div>
       </main>

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, History, Plus } from 'lucide-react';
-import { UNIDAD_TODAS_ID } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
 import { call } from '../services/api';
 import {
@@ -15,7 +14,9 @@ import {
   currentYearRangeISO,
   formatDateDisplay,
   formatPercentage,
+  getUnidadTodasId,
   getUnidadesForFilter,
+  isUnidadTodas,
   resolveOptionName,
   todayISO,
 } from '../utils/format';
@@ -43,7 +44,9 @@ export const AsistenciasPage: React.FC = () => {
   const yearRange = useMemo(() => currentYearRangeISO(), []);
 
   const [rama, setRama] = useState<string>(session?.alcance.rama || lists?.ramas[0] || 'Scout');
-  const [unidad, setUnidad] = useState<string>(session?.alcance.unidad || UNIDAD_TODAS_ID);
+  const [unidad, setUnidad] = useState<string>(
+    session?.alcance.unidad || getUnidadTodasId(lists)
+  );
   const [activos, setActivos] = useState<boolean>(true);
   const [desde, setDesde] = useState<string>(yearRange.desde);
   const [hasta, setHasta] = useState<string>(yearRange.hasta);
@@ -89,8 +92,8 @@ export const AsistenciasPage: React.FC = () => {
     setRama(newRama);
     if (lists) {
       const units = getUnidadesForFilter(lists, newRama);
-      const nonTodas = units.find((u) => u.id !== UNIDAD_TODAS_ID);
-      setUnidad(nonTodas ? nonTodas.id : UNIDAD_TODAS_ID);
+      const nonTodas = units.find((u) => !isUnidadTodas(u.id, lists));
+      setUnidad(nonTodas ? nonTodas.id : getUnidadTodasId(lists));
     }
   };
 
@@ -233,8 +236,8 @@ export const AsistenciasPage: React.FC = () => {
     let nextUnidad = formUnidad;
     if (lists) {
       const units = getUnidadesForFilter(lists, newRama);
-      const nonTodas = units.find((u) => u.id !== UNIDAD_TODAS_ID);
-      nextUnidad = nonTodas ? nonTodas.id : UNIDAD_TODAS_ID;
+      const nonTodas = units.find((u) => !isUnidadTodas(u.id, lists));
+      nextUnidad = nonTodas ? nonTodas.id : getUnidadTodasId(lists);
       setFormUnidad(nextUnidad);
     }
     if (modo === 'nuevo') {

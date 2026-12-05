@@ -92,6 +92,26 @@ export function resolveOptionName(
   return found ? found.nombre : idOrName;
 }
 
+export function isUnidadTodasOption(u: UnidadOption): boolean {
+  return (
+    u.id === UNIDAD_TODAS_ID ||
+    u.nombre.trim().toLowerCase() === 'todas' ||
+    (u.activa && !u.rama)
+  );
+}
+
+export function getUnidadTodasId(lists?: ListsData | null): string {
+  const found = lists?.unidades.find((u) => isUnidadTodasOption(u));
+  return found?.id ?? UNIDAD_TODAS_ID;
+}
+
+export function isUnidadTodas(id?: string | null, lists?: ListsData | null): boolean {
+  if (!id) return false;
+  if (id === UNIDAD_TODAS_ID) return true;
+  const found = lists?.unidades.find((u) => u.id === id);
+  return found ? isUnidadTodasOption(found) : false;
+}
+
 export function getUnidadesForSocioForm(
   lists: ListsData,
   rama: string,
@@ -100,7 +120,7 @@ export function getUnidadesForSocioForm(
   const allowTodas = posicion === 'Dirigente' || posicion === 'Adulto';
   return lists.unidades.filter((u) => {
     if (!u.activa) return false;
-    if (u.id === UNIDAD_TODAS_ID) return allowTodas;
+    if (isUnidadTodasOption(u)) return allowTodas;
     if (!rama) return false;
     return u.rama === rama;
   });
@@ -109,7 +129,7 @@ export function getUnidadesForSocioForm(
 export function getUnidadesForFilter(lists: ListsData, rama: string): UnidadOption[] {
   return lists.unidades.filter((u) => {
     if (!u.activa) return false;
-    if (u.id === UNIDAD_TODAS_ID) return true;
+    if (isUnidadTodasOption(u)) return true;
     if (!rama) return true;
     return u.rama === rama;
   });

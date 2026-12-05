@@ -1,25 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Compass, ShieldCheck } from 'lucide-react';
-import { GOOGLE_CLIENT_ID, USE_MOCK } from '../config/constants';
+import { GOOGLE_CLIENT_ID } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
-import type { MockPersonaKey } from '../types';
-import { MOCK_PERSONA_OPTIONS } from '../components/MockPersonaSwitcher';
-import { ErrorBanner, FormField, SelectInput } from '../components/ui/FormControls';
+import { ErrorBanner } from '../components/ui/FormControls';
 
 export const LoginPage: React.FC = () => {
-  const { loginMock, loginWithToken, loading, authError, t } = useAuth();
-  const [mockPersona, setMockPersona] = useState<MockPersonaKey>('jefe_grupo');
+  const { loginWithToken, loading, authError, t } = useAuth();
   const gsiBtnRef = useRef<HTMLDivElement | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
 
   useEffect(() => {
-    if (USE_MOCK) return;
-
     const tryInit = () => {
       const gId = window.google?.accounts?.id;
       if (!gId || !gsiBtnRef.current) return false;
       gId.initialize({
         client_id: GOOGLE_CLIENT_ID,
+        auto_select: false,
         callback: (resp) => {
           if (resp.credential) {
             void loginWithToken(resp.credential);
@@ -66,46 +62,25 @@ export const LoginPage: React.FC = () => {
 
         {authError && <ErrorBanner message={authError} />}
 
-        {USE_MOCK ? (
-          <div className="space-y-4 pt-1">
-            <FormField
-              label="Probar como:"
-              htmlFor="mock-persona-select"
-              helpText="Podés cambiar de perfil en cualquier momento durante el modo prueba."
-            >
-              <SelectInput
-                id="mock-persona-select"
-                value={mockPersona}
-                onChange={(e) => setMockPersona(e.target.value as MockPersonaKey)}
-                disabled={loading}
-              >
-                {MOCK_PERSONA_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </SelectInput>
-            </FormField>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void loginMock(mockPersona)}
-              className="w-full min-h-[44px] px-4 py-2.5 text-sm font-semibold text-white bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>{loading ? 'Ingresando...' : t('login.boton')}</span>
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3 pt-1">
-            <div ref={gsiBtnRef} className="flex justify-center min-h-[44px]" />
-            {!gsiReady && (
+        <div className="space-y-3 pt-1">
+          <div
+            ref={gsiBtnRef}
+            className={`flex justify-center min-h-[44px] ${
+              loading ? 'opacity-60 pointer-events-none' : ''
+            }`}
+          />
+          {loading ? (
+            <p className="text-xs text-center text-[#5B6860]">
+              Verificando acceso...
+            </p>
+          ) : (
+            !gsiReady && (
               <p className="text-xs text-center text-[#5B6860]">
                 Cargando acceso con Google...
               </p>
-            )}
-          </div>
-        )}
+            )
+          )}
+        </div>
 
         <div className="pt-4 border-t border-[#E6EAE6] flex items-start gap-2.5 text-xs text-[#5B6860] leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-[#1B5E3F] shrink-0 mt-0.5" />

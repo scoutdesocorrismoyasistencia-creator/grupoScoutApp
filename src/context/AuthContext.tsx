@@ -1,12 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { GOOGLE_CLIENT_ID, USE_MOCK } from '../config/constants';
-import { call, registerReauthHandler, setAuthToken } from '../services/api';
-import { getMockPersonaKey, setMockPersonaKey } from '../services/mockDb';
+import { call, registerNoAuthHandler, setAuthToken } from '../services/api';
+import { syncMockContext } from '../services/mockDb';
 import {
   ApiError,
   type ConfigResponse,
   type ListsData,
-  type MockPersonaKey,
   type Session,
 } from '../types';
 import { resolveText } from '../utils/texts';
@@ -17,10 +15,7 @@ interface AuthContextValue {
   configTextos: Record<string, string>;
   loading: boolean;
   authError: string | null;
-  mockPersona: MockPersonaKey;
   loginWithToken: (idToken: string) => Promise<void>;
-  loginMock: (persona: MockPersonaKey) => Promise<void>;
-  switchMockPersona: (persona: MockPersonaKey) => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
   t: (key: string, fallback?: string) => string;
@@ -35,17 +30,12 @@ declare global {
         id?: {
           initialize: (cfg: {
             client_id: string;
+            auto_select?: boolean;
             callback: (resp: { credential?: string }) => void;
           }) => void;
           renderButton: (
             el: HTMLElement,
             options: Record<string, unknown>
-          ) => void;
-          prompt: (
-            cb?: (notification: {
-              isNotDisplayed: () => boolean;
-              isSkippedMoment: () => boolean;
-            }) => void
           ) => void;
           disableAutoSelect: () => void;
         };
@@ -54,28 +44,106 @@ declare global {
   }
 }
 
+function decodeJwtEmail(token: string): string {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return '';
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const json = atob(padded);
+    const payload = JSON.parse(json) as { email?: unknown };
+    return typeof payload.email === 'string' ? payload.email : '';
+  } catch {
+    return '';
+  }
+}
+
+function emptyRestrictedSession(estado: 'pendiente' | 'inactivo', mail: string): Session {
+  return {
+    mail,
+    nickname: '',
+    nombres: '',
+    idSocio: null,
+    rol: '',
+    rolNombre: '',
+    estado,
+    alcance: { rama: '', unidad: '', todasRamas: false },
+    permisos: {
+      socios: { ver: false, crear: false, editar: false },
+      familias: { ver: false, editar: false, cualquierRama: false },
+      datosUnidad: { ver: false },
+      especialidades: { ver: false, otorgar: false },
+      asistencias: { ver: false, tomar: false, corregir: false, cualquierRama: false },
+      usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
+      historico: { socios: false },
+    },
+  };
+}
+
+function normalizeSession(raw: Session): Session {
+  return {
+    ...raw,
+    alcance: {
+      rama: raw.alcance?.rama ?? '',
+      unidad: raw.alcance?.unidad ?? '',
+      todasRamas: Boolean(raw.alcance?.todasRamas),
+    },
+    permisos: {
+      socios: raw.permisos?.socios ?? { ver: false, crear: false, editar: false },
+      familias: raw.permisos?.familias ?? { ver: false, editar: false, cualquierRama: false },
+      datosUnidad: raw.permisos?.datosUnidad ?? { ver: false },
+      especialidades: raw.permisos?.especialidades ?? { ver: false, otorgar: false },
+      asistencias: raw.permisos?.asistencias ?? {
+        ver: false,
+        tomar: false,
+        corregir: false,
+        cualquierRama: false,
+      },
+      usuarios: raw.permisos?.usuarios ?? {
+        verTodos: false,
+        cambiarRol: false,
+        aceptar: false,
+        eliminar: false,
+      },
+      historico: raw.permisos?.historico ?? { socios: false },
+    },
+  };
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [lists, setLists] = useState<ListsData | null>(null);
   const [configTextos, setConfigTextos] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [mockPersona, setMockPersona] = useState<MockPersonaKey>(() => getMockPersonaKey());
+
+  const clearSessionState = useCallback((errorMessage: string | null = null) => {
+    setAuthToken(null);
+    syncMockContext(null, null);
+    setSession(null);
+    setLists(null);
+    setConfigTextos({});
+    setAuthError(errorMessage);
+  }, []);
 
   const loadPostAuth = useCallback(async () => {
-    const sess = await call<Session>('getSession', {});
-    setSession(sess);
+    const rawSess = await call<Session>('getSession', {});
+    const sess = normalizeSession(rawSess);
 
     if (sess.estado === 'activo') {
       const [cfg, lst] = await Promise.all([
         call<ConfigResponse>('getConfig', {}),
         call<ListsData>('getLists', {}),
       ]);
+      syncMockContext(sess, lst);
       setConfigTextos(cfg?.textos ?? {});
       setLists(lst);
+      setSession(sess);
     } else {
+      syncMockContext(null, null);
       setConfigTextos({});
       setLists(null);
+      setSession(sess);
     }
   }, []);
 
@@ -87,56 +155,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         await loadPostAuth();
       } catch (err) {
+        const emailFromToken = decodeJwtEmail(idToken);
         setAuthToken(null);
-        setSession(null);
+        syncMockContext(null, null);
+        setConfigTextos({});
         setLists(null);
+
         if (err instanceof ApiError) {
+          if (err.code === 'NO_AUTH') {
+            setSession(null);
+            setAuthError('Tu sesión venció, volvé a iniciar sesión');
+            return;
+          }
           if (err.code === 'PENDING') {
-            setSession({
-              mail: '',
-              nickname: '',
-              nombres: '',
-              idSocio: null,
-              rol: '',
-              rolNombre: '',
-              estado: 'pendiente',
-              alcance: { rama: '', unidad: '', todasRamas: false },
-              permisos: {
-                socios: { ver: false, crear: false, editar: false },
-                familias: { ver: false, editar: false, cualquierRama: false },
-                datosUnidad: { ver: false },
-                especialidades: { ver: false, otorgar: false },
-                asistencias: { ver: false, tomar: false, corregir: false, cualquierRama: false },
-                usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
-                historico: { socios: false },
-              },
-            });
+            setSession(emptyRestrictedSession('pendiente', emailFromToken));
             return;
           }
           if (err.code === 'INACTIVE') {
-            setSession({
-              mail: '',
-              nickname: '',
-              nombres: '',
-              idSocio: null,
-              rol: '',
-              rolNombre: '',
-              estado: 'inactivo',
-              alcance: { rama: '', unidad: '', todasRamas: false },
-              permisos: {
-                socios: { ver: false, crear: false, editar: false },
-                familias: { ver: false, editar: false, cualquierRama: false },
-                datosUnidad: { ver: false },
-                especialidades: { ver: false, otorgar: false },
-                asistencias: { ver: false, tomar: false, corregir: false, cualquierRama: false },
-                usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
-                historico: { socios: false },
-              },
-            });
+            setSession(emptyRestrictedSession('inactivo', emailFromToken));
             return;
           }
+          setSession(null);
           setAuthError(err.message);
         } else {
+          setSession(null);
           setAuthError('No se pudo verificar tu cuenta de Google. Intentá nuevamente.');
         }
       } finally {
@@ -146,89 +188,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [loadPostAuth]
   );
 
-  const loginMock = useCallback(
-    async (persona: MockPersonaKey) => {
-      setLoading(true);
-      setAuthError(null);
-      setMockPersonaKey(persona);
-      setMockPersona(persona);
-      setAuthToken(`mock-token-${persona}`);
-      try {
-        await loadPostAuth();
-      } catch (err) {
-        setAuthToken(null);
-        setSession(null);
-        setAuthError(
-          err instanceof ApiError ? err.message : 'Error al iniciar sesión en modo prueba.'
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [loadPostAuth]
-  );
-
-  const switchMockPersona = useCallback(
-    async (persona: MockPersonaKey) => {
-      if (!USE_MOCK) return;
-      await loginMock(persona);
-    },
-    [loginMock]
-  );
-
   const logout = useCallback(() => {
-    setAuthToken(null);
-    setSession(null);
-    setLists(null);
-    setConfigTextos({});
-    setAuthError(null);
-    if (!USE_MOCK && window.google?.accounts?.id) {
-      window.google.accounts.id.disableAutoSelect();
-    }
-  }, []);
+    clearSessionState(null);
+    window.google?.accounts?.id?.disableAutoSelect?.();
+  }, [clearSessionState]);
 
   const refreshSession = useCallback(async () => {
-    const sess = await call<Session>('getSession', {});
+    const rawSess = await call<Session>('getSession', {});
+    const sess = normalizeSession(rawSess);
+    if (sess.estado === 'activo') {
+      syncMockContext(sess, lists);
+    } else {
+      syncMockContext(null, null);
+    }
     setSession(sess);
-  }, []);
+  }, [lists]);
 
   useEffect(() => {
-    if (USE_MOCK) {
-      registerReauthHandler(null);
-      return;
-    }
-
-    registerReauthHandler(
-      () =>
-        new Promise<string | null>((resolve) => {
-          const gId = window.google?.accounts?.id;
-          if (!gId) {
-            resolve(null);
-            return;
-          }
-          let settled = false;
-          gId.initialize({
-            client_id: GOOGLE_CLIENT_ID,
-            callback: (resp) => {
-              if (!settled) {
-                settled = true;
-                resolve(resp.credential ?? null);
-              }
-            },
-          });
-          gId.prompt((notification) => {
-            if (!settled && (notification.isNotDisplayed() || notification.isSkippedMoment())) {
-              settled = true;
-              logout();
-              setAuthError('Tu sesión venció. Volvé a iniciar sesión con Google.');
-              resolve(null);
-            }
-          });
-        })
-    );
-
-    return () => registerReauthHandler(null);
-  }, [logout]);
+    registerNoAuthHandler(() => {
+      clearSessionState('Tu sesión venció, volvé a iniciar sesión');
+    });
+    return () => registerNoAuthHandler(null);
+  }, [clearSessionState]);
 
   const t = useCallback(
     (key: string, fallback?: string) => resolveText(configTextos, key, fallback),
@@ -243,10 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         configTextos,
         loading,
         authError,
-        mockPersona,
         loginWithToken,
-        loginMock,
-        switchMockPersona,
         logout,
         refreshSession,
         t,

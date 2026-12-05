@@ -1,9 +1,9 @@
-import { BACKEND_URL, USE_MOCK } from '../config/constants';
+import { BACKEND_URL, REAL_ACTIONS } from '../config/constants';
 import { ApiError, type ApiErrorPayload } from '../types';
 import { mockCall } from './mockDb';
 
 let inMemoryIdToken: string | null = null;
-let reauthHandler: (() => Promise<string | null>) | null = null;
+let noAuthHandler: (() => void) | null = null;
 
 export function setAuthToken(token: string | null) {
   inMemoryIdToken = token;
@@ -13,8 +13,8 @@ export function getAuthToken(): string | null {
   return inMemoryIdToken;
 }
 
-export function registerReauthHandler(handler: (() => Promise<string | null>) | null) {
-  reauthHandler = handler;
+export function registerNoAuthHandler(handler: (() => void) | null) {
+  noAuthHandler = handler;
 }
 
 interface BackendEnvelope<T> {
@@ -23,7 +23,11 @@ interface BackendEnvelope<T> {
   error?: ApiErrorPayload;
 }
 
-async function executeRealCall<T>(action: string, params: Record<string, unknown>, token: string | null): Promise<T> {
+async function executeRealCall<T>(
+  action: string,
+  params: Record<string, unknown>,
+  token: string | null
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(BACKEND_URL, {
@@ -36,6 +40,7 @@ async function executeRealCall<T>(action: string, params: Record<string, unknown
         action,
         params,
       }),
+      redirect: 'follow',
     });
   } catch {
     throw new ApiError({
@@ -70,19 +75,15 @@ export async function call<T = unknown>(
   action: string,
   params: Record<string, unknown> = {}
 ): Promise<T> {
-  if (USE_MOCK) {
+  if (!REAL_ACTIONS.includes(action)) {
     return (await mockCall(action, params)) as T;
   }
 
   try {
     return await executeRealCall<T>(action, params, inMemoryIdToken);
   } catch (err) {
-    if (err instanceof ApiError && err.code === 'NO_AUTH' && reauthHandler) {
-      const freshToken = await reauthHandler();
-      if (freshToken) {
-        inMemoryIdToken = freshToken;
-        return await executeRealCall<T>(action, params, freshToken);
-      }
+    if (err instanceof ApiError && err.code === 'NO_AUTH') {
+      noAuthHandler?.();
     }
     throw err;
   }

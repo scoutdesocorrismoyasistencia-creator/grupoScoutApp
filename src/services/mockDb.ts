@@ -11,160 +11,196 @@ import {
   type HistoricoResponse,
   type InicioData,
   type ListsData,
-  type MockPersonaKey,
   type ResponsableRecord,
   type Session,
   type SiNoNoAplica,
   type SocioRecord,
   type UsuarioItem,
 } from '../types';
-import { calculateAge, isValidDni, isValidTelefono, isValidUrl } from '../utils/format';
+import {
+  calculateAge,
+  getUnidadTodasId,
+  isUnidadTodas,
+  isUnidadTodasOption,
+  isValidDni,
+  isValidTelefono,
+  isValidUrl,
+} from '../utils/format';
 
-let currentPersona: MockPersonaKey = 'jefe_grupo';
+let runtimeSession: Session | null = null;
+let runtimeLists: ListsData | null = null;
 
-export function setMockPersonaKey(key: MockPersonaKey) {
-  currentPersona = key;
+function isTodasUnit(unidadId?: string | null): boolean {
+  return isUnidadTodas(unidadId, runtimeLists);
 }
 
-export function getMockPersonaKey(): MockPersonaKey {
-  return currentPersona;
+function getTodasId(): string {
+  return getUnidadTodasId(runtimeLists);
 }
 
-const PERSONA_SESSIONS: Record<MockPersonaKey, Session> = {
-  jefe_grupo: {
-    mail: 'martin.gomez@gruposcout.org.ar',
-    nickname: 'Águila Serena',
-    nombres: 'Martín Alejandro Gómez',
-    idSocio: 'SOC-001',
-    rol: 'DGT-001',
-    rolNombre: 'Jefe de Grupo',
-    estado: 'activo',
-    alcance: { rama: 'Scout', unidad: 'UNT-003', todasRamas: true },
-    permisos: {
-      socios: { ver: true, crear: true, editar: true },
-      familias: { ver: true, editar: true, cualquierRama: true },
-      datosUnidad: { ver: true },
-      especialidades: { ver: true, otorgar: true },
-      asistencias: { ver: true, tomar: true, corregir: true, cualquierRama: true },
-      usuarios: { verTodos: true, cambiarRol: true, aceptar: true, eliminar: true },
-      historico: { socios: true },
-    },
-  },
-  subjefe_grupo: {
-    mail: 'valeria.paz@gruposcout.org.ar',
-    nickname: 'Halcón Leal',
-    nombres: 'Valeria Sofía Paz',
-    idSocio: 'SOC-001',
-    rol: 'DGT-002',
-    rolNombre: 'Subjefe de Grupo',
-    estado: 'activo',
-    alcance: { rama: 'Scout', unidad: 'UNT-003', todasRamas: true },
-    permisos: {
-      socios: { ver: true, crear: true, editar: true },
-      familias: { ver: true, editar: true, cualquierRama: true },
-      datosUnidad: { ver: true },
-      especialidades: { ver: true, otorgar: true },
-      asistencias: { ver: true, tomar: true, corregir: true, cualquierRama: true },
-      usuarios: { verTodos: true, cambiarRol: true, aceptar: true, eliminar: false },
-      historico: { socios: true },
-    },
-  },
-  jefe_unidad: {
-    mail: 'laura.fernandez@gruposcout.org.ar',
-    nickname: 'Loba Fiel',
-    nombres: 'Laura Beatriz Fernández',
-    idSocio: 'SOC-002',
-    rol: 'DGT-003',
-    rolNombre: 'Jefe de Unidad',
-    estado: 'activo',
-    alcance: { rama: 'Scout', unidad: 'UNT-003', todasRamas: false },
-    permisos: {
-      socios: { ver: true, crear: false, editar: false },
-      familias: { ver: true, editar: false, cualquierRama: false },
-      datosUnidad: { ver: true },
-      especialidades: { ver: true, otorgar: true },
-      asistencias: { ver: true, tomar: true, corregir: true, cualquierRama: false },
-      usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
-      historico: { socios: false },
-    },
-  },
-  dirigente: {
-    mail: 'esteban.sosa@gruposcout.org.ar',
-    nickname: 'Búho Atento',
-    nombres: 'Esteban Nicolás Sosa',
-    idSocio: 'SOC-003',
-    rol: 'DGT-004',
-    rolNombre: 'Dirigente',
-    estado: 'activo',
-    alcance: { rama: 'Scout', unidad: 'UNT-003', todasRamas: false },
-    permisos: {
-      socios: { ver: false, crear: false, editar: false },
-      familias: { ver: true, editar: false, cualquierRama: false },
-      datosUnidad: { ver: true },
-      especialidades: { ver: true, otorgar: false },
-      asistencias: { ver: true, tomar: true, corregir: false, cualquierRama: false },
-      usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
-      historico: { socios: false },
-    },
-  },
-  admin_sistema: {
-    mail: 'diego.castro@gruposcout.org.ar',
-    nickname: 'Cóndor Técnico',
-    nombres: 'Diego Matías Castro',
-    idSocio: 'SOC-001',
-    rol: 'DGT-005',
-    rolNombre: 'Administrador de Sistema',
-    estado: 'activo',
-    alcance: { rama: 'Scout', unidad: 'UNT-003', todasRamas: true },
-    permisos: {
-      socios: { ver: true, crear: true, editar: true },
-      familias: { ver: true, editar: true, cualquierRama: true },
-      datosUnidad: { ver: true },
-      especialidades: { ver: true, otorgar: true },
-      asistencias: { ver: true, tomar: true, corregir: true, cualquierRama: true },
-      usuarios: { verTodos: true, cambiarRol: true, aceptar: true, eliminar: true },
-      historico: { socios: true },
-    },
-  },
-  pendiente: {
-    mail: 'nuevo.dirigente@gruposcout.org.ar',
-    nickname: 'Nuevo Ingreso',
-    nombres: 'Carolina Méndez',
-    idSocio: null,
-    rol: '',
-    rolNombre: '',
-    estado: 'pendiente',
-    alcance: { rama: '', unidad: '', todasRamas: false },
-    permisos: {
-      socios: { ver: false, crear: false, editar: false },
-      familias: { ver: false, editar: false, cualquierRama: false },
-      datosUnidad: { ver: false },
-      especialidades: { ver: false, otorgar: false },
-      asistencias: { ver: false, tomar: false, corregir: false, cualquierRama: false },
-      usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
-      historico: { socios: false },
-    },
-  },
-  inactivo: {
-    mail: 'ex.dirigente@gruposcout.org.ar',
-    nickname: 'Ex Colaborador',
-    nombres: 'Rodrigo Paz',
-    idSocio: null,
-    rol: 'DGT-004',
-    rolNombre: 'Dirigente',
-    estado: 'inactivo',
-    alcance: { rama: '', unidad: '', todasRamas: false },
-    permisos: {
-      socios: { ver: false, crear: false, editar: false },
-      familias: { ver: false, editar: false, cualquierRama: false },
-      datosUnidad: { ver: false },
-      especialidades: { ver: false, otorgar: false },
-      asistencias: { ver: false, tomar: false, corregir: false, cualquierRama: false },
-      usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
-      historico: { socios: false },
-    },
-  },
-};
+export function syncMockContext(session: Session | null, lists: ListsData | null) {
+  runtimeSession = session ? structuredClone(session) : null;
+  runtimeLists = lists ? structuredClone(lists) : null;
+
+  if (!runtimeSession || !runtimeLists) return;
+
+  const validRamas = runtimeLists.ramas ?? [];
+  const activeUnits = (runtimeLists.unidades ?? []).filter((u) => u.activa);
+  const todasId = getTodasId();
+
+  const findUnitForRama = (rama: string, preferredUnit?: string): string => {
+    if (
+      preferredUnit &&
+      activeUnits.some((u) => u.id === preferredUnit && !isUnidadTodasOption(u) && u.rama === rama)
+    ) {
+      return preferredUnit;
+    }
+    const first = activeUnits.find((u) => !isUnidadTodasOption(u) && u.rama === rama);
+    if (first) return first.id;
+    const anyNonTodas = activeUnits.find((u) => !isUnidadTodasOption(u));
+    return anyNonTodas?.id ?? todasId;
+  };
+
+  // Align mockSocios with real ramas & unit IDs
+  mockSocios.forEach((entry, idx) => {
+    if (validRamas.length > 0 && !validRamas.includes(entry.socio.rama)) {
+      entry.socio.rama =
+        runtimeSession?.alcance.rama && validRamas.includes(runtimeSession.alcance.rama)
+          ? runtimeSession.alcance.rama
+          : validRamas[idx % validRamas.length];
+    }
+
+    if (isTodasUnit(entry.socio.unidad)) {
+      entry.socio.unidad = todasId;
+    } else {
+      const unitValid = activeUnits.some(
+        (u) => u.id === entry.socio.unidad && u.rama === entry.socio.rama
+      );
+      if (!unitValid) {
+        const preferred =
+          runtimeSession?.alcance.rama === entry.socio.rama &&
+          runtimeSession.alcance.unidad &&
+          !isTodasUnit(runtimeSession.alcance.unidad)
+            ? runtimeSession.alcance.unidad
+            : undefined;
+        entry.socio.unidad = findUnitForRama(entry.socio.rama, preferred);
+      }
+    }
+  });
+
+  // Align mockDatosRama IDs with real patrullas, jerarquias, progresiones
+  const patrullas = runtimeLists.patrullas ?? [];
+  const jerarquias = runtimeLists.jerarquias ?? [];
+  const progresiones = runtimeLists.progresiones ?? [];
+
+  mockDatosRama.forEach((dr) => {
+    const socioEntry = mockSocios.find((s) => s.socio.id === dr.idSocio);
+    if (!socioEntry) return;
+    const { rama, unidad } = socioEntry.socio;
+    const isDirigente = dr.rol === 'Dirigente';
+
+    if (dr.patrulla) {
+      const validPatrulla = patrullas.some((p) => p.id === dr.patrulla && p.rama === rama);
+      if (!validPatrulla) {
+        const match =
+          patrullas.find((p) => p.rama === rama && p.unidad === unidad) ??
+          patrullas.find((p) => p.rama === rama);
+        dr.patrulla = match?.id ?? '';
+      }
+    }
+
+    if (dr.jerarquia) {
+      const validJrq = jerarquias.some((j) => j.id === dr.jerarquia);
+      if (!validJrq) {
+        const match = isDirigente
+          ? jerarquias.find((j) => j.posicion === 'Dirigente' && (!j.rama || j.rama === ''))
+          : jerarquias.find((j) => j.posicion === 'Beneficiario' && j.rama === rama);
+        dr.jerarquia = match?.id ?? '';
+      }
+    }
+
+    if (dr.progresion) {
+      const validPgn = progresiones.some((p) => p.id === dr.progresion);
+      if (!validPgn) {
+        const match = isDirigente
+          ? progresiones.find((p) => p.posicion === 'Dirigente' && (!p.rama || p.rama === ''))
+          : progresiones.find((p) => p.posicion === 'Beneficiario' && p.rama === rama);
+        dr.progresion = match?.id ?? '';
+      }
+    }
+  });
+
+  // Align mockEspecialidades with real ramas & areas
+  const areas = runtimeLists.areas ?? [];
+  mockEspecialidades.forEach((esp) => {
+    const socioEntry = mockSocios.find((s) => s.socio.id === esp.idSocio);
+    if (socioEntry) {
+      esp.rama = socioEntry.socio.rama;
+    } else if (validRamas.length > 0 && !validRamas.includes(esp.rama)) {
+      esp.rama = validRamas[0];
+    }
+    if (areas.length > 0 && !areas.includes(esp.area)) {
+      esp.area = areas[0];
+    }
+  });
+
+  // Align mockActividades with real ramas, unit IDs, and tiposActividad
+  const tiposActividad = runtimeLists.tiposActividad ?? [];
+  mockActividades.forEach((act) => {
+    if (validRamas.length > 0 && !validRamas.includes(act.rama)) {
+      act.rama =
+        runtimeSession?.alcance.rama && validRamas.includes(runtimeSession.alcance.rama)
+          ? runtimeSession.alcance.rama
+          : validRamas[0];
+    }
+    const unitValid = activeUnits.some(
+      (u) => u.id === act.unidad && u.rama === act.rama && !isUnidadTodasOption(u)
+    );
+    if (!unitValid) {
+      const preferred =
+        runtimeSession?.alcance.rama === act.rama &&
+        runtimeSession.alcance.unidad &&
+        !isTodasUnit(runtimeSession.alcance.unidad)
+          ? runtimeSession.alcance.unidad
+          : undefined;
+      act.unidad = findUnitForRama(act.rama, preferred);
+    }
+    if (tiposActividad.length > 0 && !tiposActividad.includes(act.tipo)) {
+      act.tipo = tiposActividad[0];
+    }
+  });
+
+  // Align mockUsuarios roles with real roles and ensure current session user is present
+  const roles = runtimeLists.roles ?? [];
+  mockUsuarios.forEach((u) => {
+    if (u.rol && roles.length > 0 && !roles.some((r) => r.id === u.rol)) {
+      u.rol = roles[0].id;
+    }
+  });
+
+  if (runtimeSession.mail) {
+    const existingSelf = mockUsuarios.find(
+      (u) => u.mail.toLowerCase() === runtimeSession!.mail.toLowerCase()
+    );
+    if (existingSelf) {
+      existingSelf.rol = runtimeSession.rol || existingSelf.rol;
+      existingSelf.idSocio = runtimeSession.idSocio ?? existingSelf.idSocio;
+      existingSelf.nombres = runtimeSession.nombres || existingSelf.nombres;
+      existingSelf.nickname = runtimeSession.nickname || existingSelf.nickname;
+      existingSelf.estado = runtimeSession.estado;
+    } else {
+      mockUsuarios.unshift({
+        id: 'USR-SELF',
+        mail: runtimeSession.mail,
+        idSocio: runtimeSession.idSocio,
+        nombres: runtimeSession.nombres || runtimeSession.nickname || runtimeSession.mail,
+        nickname: runtimeSession.nickname || runtimeSession.nombres || 'Usuario',
+        rol: runtimeSession.rol,
+        estado: runtimeSession.estado,
+      });
+    }
+  }
+}
 
 const LISTS: ListsData = {
   ramas: ['Lobatos', 'Scout', 'Raider', 'Rover'],
@@ -1001,7 +1037,7 @@ function computeAttendanceStats(
   const relevant = mockActividades.filter((act) => {
     if (act.estado === 'Suspendida') return false;
     if (rama && act.rama !== rama) return false;
-    if (unidad && unidad !== UNIDAD_TODAS_ID && act.unidad !== unidad) return false;
+    if (unidad && !isTodasUnit(unidad) && act.unidad !== unidad) return false;
     if (desde && act.fecha < desde) return false;
     if (hasta && act.fecha > hasta) return false;
     return act.items.some((i) => i.idSocio === idSocio);
@@ -1022,8 +1058,14 @@ function computeAttendanceStats(
   return { asistencias: presentes, sabados: relevant.length, porcentaje };
 }
 
-function getSession(): Session {
-  return structuredClone(PERSONA_SESSIONS[currentPersona]);
+function getActiveSession(): Session {
+  if (!runtimeSession) {
+    throw new ApiError({
+      code: 'NO_AUTH',
+      message: 'Tu sesión venció, volvé a iniciar sesión',
+    });
+  }
+  return structuredClone(runtimeSession);
 }
 
 const MOCK_HISTORICO: Record<HistoricoModulo, HistoricoResponse> = {
@@ -1147,22 +1189,21 @@ const MOCK_HISTORICO: Record<HistoricoModulo, HistoricoResponse> = {
 
 function canEditRow(session: Session, rama: string, unidad: string): boolean {
   if (session.estado !== 'activo') return false;
-  if (session.rol === 'DGT-004') return false;
+  const isDirigenteSoloLectura =
+    session.rol === 'DGT-004' ||
+    session.rolNombre?.trim().toLowerCase() === 'dirigente';
+  if (isDirigenteSoloLectura) return false;
   if (session.alcance.todasRamas) return true;
   if (session.alcance.rama !== rama) return false;
-  if (session.alcance.unidad === UNIDAD_TODAS_ID) return true;
-  return session.alcance.unidad === unidad || unidad === UNIDAD_TODAS_ID;
+  if (!session.alcance.unidad || isTodasUnit(session.alcance.unidad)) return true;
+  return session.alcance.unidad === unidad || isTodasUnit(unidad);
 }
 
 export async function mockCall(action: string, params: Record<string, unknown> = {}): Promise<unknown> {
-  // Simulate realistic network latency (180-360ms)
+  // Simulate realistic network latency
   await new Promise((r) => setTimeout(r, 220));
 
-  const session = getSession();
-
-  if (action === 'getSession') {
-    return session;
-  }
+  const session = getActiveSession();
 
   if (session.estado === 'pendiente') {
     throw new ApiError({ code: 'PENDING', message: 'Tu acceso está pendiente de aprobación.' });
@@ -1183,7 +1224,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'getLists': {
-      return structuredClone(LISTS);
+      return structuredClone(runtimeLists ?? LISTS);
     }
 
     case 'getInicio': {
@@ -1259,7 +1300,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       const filtered = mockSocios.filter((entry) => {
         if (verTodos) return true;
         if (entry.socio.rama !== session.alcance.rama) return false;
-        if (session.alcance.unidad === UNIDAD_TODAS_ID) return true;
+        if (!session.alcance.unidad || isTodasUnit(session.alcance.unidad)) return true;
         return entry.socio.unidad === session.alcance.unidad;
       });
 
@@ -1328,7 +1369,8 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       if (!canSeeAny) {
         const sameRama = found.socio.rama === session.alcance.rama;
         const sameUnidad =
-          session.alcance.unidad === UNIDAD_TODAS_ID ||
+          !session.alcance.unidad ||
+          isTodasUnit(session.alcance.unidad) ||
           found.socio.unidad === session.alcance.unidad;
         if (!sameRama || !sameUnidad) {
           throw new ApiError({
@@ -1441,8 +1483,14 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'listDatosRama': {
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const rama = session.alcance.todasRamas
+        ? String(params.rama ?? session.alcance.rama)
+        : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        session.alcance.todasRamas || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       const activo = params.activo === undefined ? true : Boolean(params.activo);
       const desde = params.desde ? String(params.desde) : undefined;
       const hasta = params.hasta ? String(params.hasta) : undefined;
@@ -1451,7 +1499,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         const isActivo = entry.socio.activo === 'Sí';
         if (isActivo !== activo) return false;
         if (rama && entry.socio.rama !== rama) return false;
-        if (unidad && unidad !== UNIDAD_TODAS_ID && entry.socio.unidad !== unidad) return false;
+        if (unidad && !isTodasUnit(unidad) && entry.socio.unidad !== unidad) return false;
         return true;
       });
 
@@ -1496,7 +1544,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       return {
         carteles: {
           rama: rama || 'Todas',
-          unidad: unidad || UNIDAD_TODAS_ID,
+          unidad: unidad || getTodasId(),
           beneficiarios: items.filter((i) => i.rol === 'Beneficiario').length,
           dirigentes: items.filter((i) => i.rol === 'Dirigente').length,
         },
@@ -1561,8 +1609,14 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'listEspecialidades': {
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const rama = session.alcance.todasRamas
+        ? String(params.rama ?? session.alcance.rama)
+        : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        session.alcance.todasRamas || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       const activo = params.activo === undefined ? true : Boolean(params.activo);
       const desde = params.desde ? String(params.desde) : undefined;
       const hasta = params.hasta ? String(params.hasta) : undefined;
@@ -1571,7 +1625,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         const isActivo = entry.socio.activo === 'Sí';
         if (isActivo !== activo) return false;
         if (rama && entry.socio.rama !== rama) return false;
-        if (unidad && unidad !== UNIDAD_TODAS_ID && entry.socio.unidad !== unidad) return false;
+        if (unidad && !isTodasUnit(unidad) && entry.socio.unidad !== unidad) return false;
         return true;
       });
       const memberIds = new Set(unitMembers.map((m) => m.socio.id));
@@ -1596,7 +1650,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       return {
         carteles: {
           rama: rama || 'Todas',
-          unidad: unidad || UNIDAD_TODAS_ID,
+          unidad: unidad || getTodasId(),
           beneficiarios: unitMembers.filter((m) => m.socio.posicion === 'Beneficiario').length,
           dirigentes: unitMembers.filter((m) => m.socio.posicion === 'Dirigente').length,
         },
@@ -1605,14 +1659,20 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'getSociosParaEspecialidad': {
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const rama = session.alcance.todasRamas
+        ? String(params.rama ?? session.alcance.rama)
+        : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        session.alcance.todasRamas || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       return mockSocios
         .filter((s) => {
           if (s.socio.activo !== 'Sí') return false;
           if (s.socio.posicion !== 'Beneficiario') return false;
           if (rama && s.socio.rama !== rama) return false;
-          if (unidad && unidad !== UNIDAD_TODAS_ID && s.socio.unidad !== unidad) return false;
+          if (unidad && !isTodasUnit(unidad) && s.socio.unidad !== unidad) return false;
           return true;
         })
         .map((s) => ({ idSocio: s.socio.id, nombres: s.socio.nombres }));
@@ -1674,8 +1734,13 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'listAsistencias': {
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const canAnyRama = session.permisos.asistencias.cualquierRama || session.alcance.todasRamas;
+      const rama = canAnyRama ? String(params.rama ?? session.alcance.rama) : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        canAnyRama || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       const activo = params.activo === undefined ? true : Boolean(params.activo);
       const desde = params.desde ? String(params.desde) : undefined;
       const hasta = params.hasta ? String(params.hasta) : undefined;
@@ -1684,7 +1749,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         const isActivo = entry.socio.activo === 'Sí';
         if (isActivo !== activo) return false;
         if (rama && entry.socio.rama !== rama) return false;
-        if (unidad && unidad !== UNIDAD_TODAS_ID && entry.socio.unidad !== unidad) return false;
+        if (unidad && !isTodasUnit(unidad) && entry.socio.unidad !== unidad) return false;
         return true;
       });
 
@@ -1705,7 +1770,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       return {
         carteles: {
           rama: rama || 'Todas',
-          unidad: unidad || UNIDAD_TODAS_ID,
+          unidad: unidad || getTodasId(),
           socios: items.length,
         },
         items,
@@ -1713,13 +1778,18 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'getPlanilla': {
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const canAnyRama = session.permisos.asistencias.cualquierRama || session.alcance.todasRamas;
+      const rama = canAnyRama ? String(params.rama ?? session.alcance.rama) : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        canAnyRama || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       return mockSocios
         .filter((entry) => {
           if (entry.socio.activo !== 'Sí') return false;
           if (rama && entry.socio.rama !== rama) return false;
-          if (unidad && unidad !== UNIDAD_TODAS_ID && entry.socio.unidad !== unidad) return false;
+          if (unidad && !isTodasUnit(unidad) && entry.socio.unidad !== unidad) return false;
           return true;
         })
         .map((entry) => {
@@ -1734,12 +1804,17 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     }
 
     case 'listActividades': {
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const canAnyRama = session.permisos.asistencias.cualquierRama || session.alcance.todasRamas;
+      const rama = canAnyRama ? String(params.rama ?? session.alcance.rama) : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        canAnyRama || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       const list: ActividadSummary[] = mockActividades
         .filter((act) => {
           if (rama && act.rama !== rama) return false;
-          if (unidad && unidad !== UNIDAD_TODAS_ID && act.unidad !== unidad) return false;
+          if (unidad && !isTodasUnit(unidad) && act.unidad !== unidad) return false;
           return true;
         })
         .sort((a, b) => b.fecha.localeCompare(a.fecha))
@@ -1762,7 +1837,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         (s) =>
           s.socio.activo === 'Sí' &&
           s.socio.rama === act.rama &&
-          (act.unidad === UNIDAD_TODAS_ID || s.socio.unidad === act.unidad || s.socio.unidad === UNIDAD_TODAS_ID)
+          (isTodasUnit(act.unidad) || s.socio.unidad === act.unidad || isTodasUnit(s.socio.unidad))
       );
 
       const items = unitMembers.map((m) => {
@@ -1795,8 +1870,13 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         throw new ApiError({ code: 'FORBIDDEN', message: 'No tenés permisos para corregir asistencias.' });
       }
 
-      const rama = String(params.rama ?? session.alcance.rama);
-      const unidad = String(params.unidad ?? session.alcance.unidad);
+      const canAnyRama = session.permisos.asistencias.cualquierRama || session.alcance.todasRamas;
+      const rama = canAnyRama ? String(params.rama ?? session.alcance.rama) : session.alcance.rama;
+      const requestedUnidad = String(params.unidad ?? session.alcance.unidad);
+      const unidad =
+        canAnyRama || isTodasUnit(session.alcance.unidad) || !session.alcance.unidad
+          ? requestedUnidad
+          : session.alcance.unidad;
       const fecha = String(params.fecha ?? '');
       const tipo = String(params.tipo ?? '');
       const detalle = String(params.detalle ?? '').trim();
@@ -1901,8 +1981,8 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       }
 
       target.nickname = nickname;
-      if (isOwn && currentPersona === 'jefe_grupo') {
-        PERSONA_SESSIONS.jefe_grupo.nickname = nickname;
+      if (isOwn && runtimeSession) {
+        runtimeSession.nickname = nickname;
       }
 
       if (session.permisos.usuarios.cambiarRol || session.permisos.usuarios.aceptar) {

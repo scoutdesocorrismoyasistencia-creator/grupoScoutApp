@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, History, Plus } from 'lucide-react';
-import { UNIDAD_TODAS_ID } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
 import { call } from '../services/api';
 import {
@@ -20,8 +19,10 @@ import {
   getJerarquiasForRamaAndRol,
   getPatrullasForUnidad,
   getProgresionesForRamaAndRol,
+  getUnidadTodasId,
   getUnidadesForFilter,
   isLobatosOrRover,
+  isUnidadTodas,
   isValidUrl,
   resolveOptionName,
   todayISO,
@@ -52,7 +53,9 @@ export const DatosRamasPage: React.FC = () => {
 
   // Common controls
   const [rama, setRama] = useState<string>(session?.alcance.rama || lists?.ramas[0] || 'Scout');
-  const [unidad, setUnidad] = useState<string>(session?.alcance.unidad || UNIDAD_TODAS_ID);
+  const [unidad, setUnidad] = useState<string>(
+    session?.alcance.unidad || getUnidadTodasId(lists)
+  );
   const [activos, setActivos] = useState<boolean>(true);
   const [desde, setDesde] = useState<string>('');
   const [hasta, setHasta] = useState<string>('');
@@ -118,8 +121,8 @@ export const DatosRamasPage: React.FC = () => {
     setRama(newRama);
     if (lists) {
       const units = getUnidadesForFilter(lists, newRama);
-      const nonTodas = units.find((u) => u.id !== UNIDAD_TODAS_ID);
-      setUnidad(nonTodas ? nonTodas.id : UNIDAD_TODAS_ID);
+      const nonTodas = units.find((u) => !isUnidadTodas(u.id, lists));
+      setUnidad(nonTodas ? nonTodas.id : getUnidadTodasId(lists));
     }
   };
 

@@ -1,20 +1,22 @@
 import React from 'react';
 import { Clock, LogOut, ShieldOff } from 'lucide-react';
-import { USE_MOCK } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
-import { MockPersonaSwitcher } from '../components/MockPersonaSwitcher';
 
 export const StatusGatePage: React.FC<{ estado: 'pendiente' | 'inactivo' }> = ({
   estado,
 }) => {
-  const { logout, t } = useAuth();
+  const { session, logout, t } = useAuth();
   const isPendiente = estado === 'pendiente';
 
   return (
     <main className="min-h-screen bg-[#F6F7F5] flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md bg-white border border-[#DCE2DC] rounded-xl p-6 sm:p-8 space-y-5">
         <div className="w-11 h-11 rounded-lg bg-[#F1F5F2] border border-[#DCE2DC] flex items-center justify-center text-[#1B5E3F]">
-          {isPendiente ? <Clock className="w-5 h-5" /> : <ShieldOff className="w-5 h-5 text-[#B91C1C]" />}
+          {isPendiente ? (
+            <Clock className="w-5 h-5" />
+          ) : (
+            <ShieldOff className="w-5 h-5 text-[#B91C1C]" />
+          )}
         </div>
 
         <div className="space-y-2">
@@ -28,9 +30,14 @@ export const StatusGatePage: React.FC<{ estado: 'pendiente' | 'inactivo' }> = ({
               ? t('estado.pendiente.descripcion')
               : t('estado.inactivo.descripcion')}
           </p>
+          {isPendiente && session?.mail && (
+            <p className="text-xs text-[#2A352E] bg-[#F6F7F5] border border-[#DCE2DC] rounded-md px-3 py-2">
+              Cuenta ingresada: <span className="font-medium">{session.mail}</span>
+            </p>
+          )}
         </div>
 
-        <div className="pt-2 space-y-4">
+        <div className="pt-2">
           <button
             type="button"
             onClick={logout}
@@ -39,12 +46,6 @@ export const StatusGatePage: React.FC<{ estado: 'pendiente' | 'inactivo' }> = ({
             <LogOut className="w-4 h-4" />
             <span>{t('nav.cerrarSesion')}</span>
           </button>
-
-          {USE_MOCK && (
-            <div className="pt-4 border-t border-[#E6EAE6]">
-              <MockPersonaSwitcher />
-            </div>
-          )}
         </div>
       </div>
     </main>
