@@ -9,6 +9,7 @@ import {
 } from '../types';
 import { resolveOptionName } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
+import { SuccessBanner } from '../components/ui/FormControls';
 import { HistoricoModal } from '../components/ui/HistoricoModal';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
 import { useSocioModals } from '../components/SocioModals';
@@ -45,9 +46,9 @@ export const SociosPage: React.FC<SociosPageProps> = ({
     void fetchSocios();
   }, [fetchSocios]);
 
-  const { openDetail, openNewForm, modals } = useSocioModals({
+  const { openDetail, openNewForm, successMessage, dismissSuccess, modals } = useSocioModals({
+    source: 'socios',
     onSaved: fetchSocios,
-    readOnly: !session?.permisos.socios.editar,
   });
 
   useEffect(() => {
@@ -167,6 +168,10 @@ export const SociosPage: React.FC<SociosPageProps> = ({
           )}
         </div>
       </div>
+
+      {successMessage && (
+        <SuccessBanner message={successMessage} onDismiss={dismissSuccess} />
+      )}
 
       <StatCards items={statItems} columns={2} />
 

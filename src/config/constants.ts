@@ -4,6 +4,15 @@ export const BACKEND_URL =
 export const GOOGLE_CLIENT_ID =
   '96547200435-inh8e9heitr8oemf3gnhkhodb5a35sdm.apps.googleusercontent.com';
 
-export const REAL_ACTIONS: readonly string[] = ['getSession', 'getConfig', 'getLists'];
+export const REAL_ACTIONS: readonly string[] = [
+  'getSession',
+  'getConfig',
+  'getLists',
+  'getInicio',
+  'listSocios',
+  'getSocio',
+  'saveSocio',
+  'listFamilias',
+];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

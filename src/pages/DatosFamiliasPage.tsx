@@ -5,10 +5,11 @@ import { call } from '../services/api';
 import { ApiError, type FamiliaItem, type ListFamiliasResponse } from '../types';
 import { resolveOptionName } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
+import { SuccessBanner } from '../components/ui/FormControls';
 import { useSocioModals } from '../components/SocioModals';
 
 export const DatosFamiliasPage: React.FC = () => {
-  const { session, lists, t } = useAuth();
+  const { lists, t } = useAuth();
   const [items, setItems] = useState<FamiliaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,11 +33,9 @@ export const DatosFamiliasPage: React.FC = () => {
     void fetchFamilias();
   }, [fetchFamilias]);
 
-  const canEditFamilias = Boolean(session?.permisos.familias.editar);
-
-  const { openDetail, modals } = useSocioModals({
+  const { openDetail, successMessage, dismissSuccess, modals } = useSocioModals({
+    source: 'familias',
     onSaved: fetchFamilias,
-    readOnly: !canEditFamilias,
   });
 
   const columns: TableColumn<FamiliaItem>[] = useMemo(
@@ -313,6 +312,10 @@ export const DatosFamiliasPage: React.FC = () => {
         </h1>
         <p className="text-sm text-[#55635A]">{t('familias.subtitulo')}</p>
       </div>
+
+      {successMessage && (
+        <SuccessBanner message={successMessage} onDismiss={dismissSuccess} />
+      )}
 
       <DataTable
         data={items}

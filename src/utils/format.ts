@@ -62,14 +62,11 @@ export function digitsOnly(value: string, maxLength?: number): string {
 }
 
 export function isValidDni(value: string): boolean {
-  return /^\d{7,8}$/.test(value.trim());
+  return /^\d{6,8}$/.test(value.trim());
 }
 
 export function isValidTelefono(value: string): boolean {
-  const v = value.trim();
-  if (!/^\d{10}$/.test(v)) return false;
-  if (v.startsWith('0') || v.startsWith('15')) return false;
-  return true;
+  return /^\d{10}$/.test(value.trim());
 }
 
 export function isValidUrl(value: string): boolean {

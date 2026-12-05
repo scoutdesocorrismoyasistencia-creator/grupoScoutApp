@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { UserCheck } from 'lucide-react';
+import { Plus, Trash2, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { call } from '../services/api';
 import {
@@ -35,25 +35,35 @@ const emptySocio = (defaultRama = 'Lobatos', defaultUnidad = ''): SocioRecord =>
 
 const emptyResponsable = (
   unico: SiNoNoAplica = 'Sí',
-  separados: SiNoNoAplica = 'No aplica'
+  separados: SiNoNoAplica = 'No aplica',
+  defaultRol = 'Madre'
 ): ResponsableRecord => ({
   nombres: '',
   dni: '',
   telefono: '',
-  rol: 'Madre',
+  rol: defaultRol,
   direccion: '',
   localidad: '',
   responsableUnico: unico,
   responsablesSeparados: separados,
 });
 
+function isAdultoODirigentePos(posicion: string): boolean {
+  return posicion === 'Adulto' || posicion === 'Dirigente';
+}
+
 export interface UseSocioModalsOptions {
+  source?: 'socios' | 'familias';
   onSaved?: () => void | Promise<void>;
   readOnly?: boolean;
 }
 
-export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOptions = {}) {
-  const { lists, t } = useAuth();
+export function useSocioModals({
+  source,
+  onSaved,
+  readOnly = false,
+}: UseSocioModalsOptions = {}) {
+  const { session, lists, t } = useAuth();
 
   // Detail modal
   const [detailOpen, setDetailOpen] = useState(false);
@@ -70,6 +80,16 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const dismissSuccess = useCallback(() => {
+    setSuccessMessage(null);
+  }, []);
+
+  const errFor = useCallback(
+    (field: string): string | undefined => fieldErrors[field] ?? fieldErrors[`socio.${field}`],
+    [fieldErrors]
+  );
 
   const openDetail = useCallback(async (id: string) => {
     setDetailOpen(true);
@@ -94,28 +114,52 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
     const defaultUnidades = lists
       ? getUnidadesForSocioForm(lists, defaultRama, 'Beneficiario')
       : [];
+    const defaultRol = lists?.rolesFamilia[0] ?? 'Madre';
     setEditingId(null);
     setSocioForm(emptySocio(defaultRama, defaultUnidades[0]?.id ?? ''));
-    setRespList([emptyResponsable('Sí', 'No aplica')]);
+    setRespList([emptyResponsable('Sí', 'No aplica', defaultRol)]);
     setFieldErrors({});
     setFormError(null);
     setFormOpen(true);
   }, [lists]);
 
   const openEditFromDetail = useCallback(() => {
-    if (!detailData || readOnly || !detailData.editable) return;
+    if (!detailData || readOnly || detailData.editable !== true) return;
+    const pos = detailData.socio.posicion;
+    const isAdultOrDir = isAdultoODirigentePos(pos);
+    const isBenef = pos === 'Beneficiario';
+    const defaultRol = lists?.rolesFamilia[0] ?? 'Madre';
+
     setEditingId(detailData.socio.id);
-    setSocioForm({ ...detailData.socio });
-    const resps =
-      detailData.responsables.length > 0
-        ? detailData.responsables.map((r) => ({ ...r }))
-        : [emptyResponsable('Sí', 'No aplica')];
+    setSocioForm({
+      ...detailData.socio,
+      numeroSeguro: detailData.socio.numeroSeguro ?? '',
+    });
+
+    let resps: ResponsableRecord[];
+    if (detailData.responsables.length > 0) {
+      const mapped = detailData.responsables.map((r) => ({
+        ...r,
+        responsableUnico: isAdultOrDir
+          ? ('No aplica' as SiNoNoAplica)
+          : isBenef && r.responsableUnico === 'No aplica'
+            ? ('Sí' as SiNoNoAplica)
+            : r.responsableUnico,
+        responsablesSeparados: isAdultOrDir
+          ? ('No aplica' as SiNoNoAplica)
+          : r.responsablesSeparados,
+      }));
+      resps = isAdultOrDir ? mapped.slice(0, 1) : mapped;
+    } else {
+      resps = isBenef ? [emptyResponsable('Sí', 'No aplica', defaultRol)] : [];
+    }
+
     setRespList(resps);
     setFieldErrors({});
     setFormError(null);
     setDetailOpen(false);
     setFormOpen(true);
-  }, [detailData, readOnly]);
+  }, [detailData, lists, readOnly]);
 
   const availableUnidades = useMemo(() => {
     if (!lists) return [];
@@ -125,21 +169,91 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
   const handleRamaOrPosicionChange = (nextRama: string, nextPos: string) => {
     if (!lists) {
       setSocioForm((prev) => ({ ...prev, rama: nextRama, posicion: nextPos }));
-      return;
+    } else {
+      const validUnits = getUnidadesForSocioForm(lists, nextRama, nextPos);
+      const stillValid = validUnits.some((u) => u.id === socioForm.unidad);
+      setSocioForm((prev) => ({
+        ...prev,
+        rama: nextRama,
+        posicion: nextPos,
+        unidad: stillValid ? prev.unidad : (validUnits[0]?.id ?? ''),
+      }));
     }
-    const validUnits = getUnidadesForSocioForm(lists, nextRama, nextPos);
-    const stillValid = validUnits.some((u) => u.id === socioForm.unidad);
-    setSocioForm((prev) => ({
-      ...prev,
-      rama: nextRama,
-      posicion: nextPos,
-      unidad: stillValid ? prev.unidad : (validUnits[0]?.id ?? ''),
-    }));
+
+    if (nextPos !== socioForm.posicion) {
+      const defaultRol =
+        lists?.rolesFamilia.includes('Emergencia')
+          ? 'Emergencia'
+          : (lists?.rolesFamilia[0] ?? 'Madre');
+
+      if (isAdultoODirigentePos(nextPos)) {
+        setRespList((prev) =>
+          prev.length > 0
+            ? [
+                {
+                  ...prev[0],
+                  responsableUnico: 'No aplica',
+                  responsablesSeparados: 'No aplica',
+                },
+              ]
+            : []
+        );
+      } else if (nextPos === 'Beneficiario') {
+        setRespList((prev) => {
+          if (prev.length === 0) {
+            return [emptyResponsable('Sí', 'No aplica', lists?.rolesFamilia[0] ?? 'Madre')];
+          }
+          if (prev[0].responsableUnico === 'No aplica') {
+            return [
+              {
+                ...prev[0],
+                responsableUnico: 'Sí',
+                responsablesSeparados: 'No aplica',
+              },
+            ];
+          }
+          return prev;
+        });
+      } else {
+        setRespList((prev) =>
+          prev.length > 0
+            ? [
+                {
+                  ...prev[0],
+                  rol: prev[0].rol || defaultRol,
+                },
+              ]
+            : []
+        );
+      }
+    }
+  };
+
+  const handleAddContact = () => {
+    const defaultRol =
+      lists?.rolesFamilia.includes('Emergencia')
+        ? 'Emergencia'
+        : (lists?.rolesFamilia[0] ?? '');
+    setRespList([emptyResponsable('No aplica', 'No aplica', defaultRol)]);
+  };
+
+  const handleRemoveContact = () => {
+    setRespList([]);
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next.responsables;
+      Object.keys(next).forEach((k) => {
+        if (k.startsWith('responsables.')) delete next[k];
+      });
+      return next;
+    });
   };
 
   const handlePrimaryRespUnicoChange = (value: SiNoNoAplica) => {
+    const defaultRol = lists?.rolesFamilia[0] ?? 'Madre';
     setRespList((prev) => {
-      const first = { ...prev[0], responsableUnico: value };
+      const baseFirst = prev[0] ?? emptyResponsable(value, 'No aplica', defaultRol);
+      const first = { ...baseFirst, responsableUnico: value };
       if (value === 'Sí' || value === 'No aplica') {
         first.responsablesSeparados = 'No aplica';
         return [first];
@@ -151,13 +265,14 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
       first.responsablesSeparados = sep;
       const second = prev[1]
         ? { ...prev[1], responsableUnico: value, responsablesSeparados: sep }
-        : emptyResponsable(value, sep);
+        : emptyResponsable(value, sep, defaultRol);
       return [first, second];
     });
   };
 
   const handlePrimaryRespSeparadosChange = (value: SiNoNoAplica) => {
     setRespList((prev) => {
+      if (prev.length === 0) return prev;
       const first = { ...prev[0], responsablesSeparados: value };
       if (prev[1]) {
         const second = { ...prev[1], responsablesSeparados: value };
@@ -175,27 +290,41 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
 
   const validateClient = (): boolean => {
     const errs: Record<string, string> = {};
-    if (!socioForm.nombres.trim()) errs['socio.nombres'] = 'Ingresá nombres y apellidos.';
-    if (!isValidDni(socioForm.dni)) errs['socio.dni'] = 'El DNI debe tener entre 7 y 8 dígitos.';
+    if (!socioForm.nombres.trim()) errs.nombres = 'Ingresá nombres y apellidos.';
+    if (!isValidDni(socioForm.dni)) errs.dni = 'El DNI debe tener entre 6 y 8 dígitos.';
     if (!socioForm.fechaNacimiento)
-      errs['socio.fechaNacimiento'] = 'Seleccioná la fecha de nacimiento.';
-    if (!socioForm.posicion) errs['socio.posicion'] = 'Seleccioná la posición.';
-    if (!socioForm.rama) errs['socio.rama'] = 'Seleccioná la rama.';
-    if (!socioForm.unidad) errs['socio.unidad'] = 'Seleccioná la unidad.';
+      errs.fechaNacimiento = 'Seleccioná la fecha de nacimiento.';
+    if (!socioForm.posicion) errs.posicion = 'Seleccioná la posición.';
+    if (!socioForm.rama) errs.rama = 'Seleccioná la rama.';
+    if (socioForm.posicion === 'Beneficiario' && !socioForm.unidad) {
+      errs.unidad = 'Seleccioná la unidad.';
+    }
     if (
       socioForm.seguro === 'Sí' &&
       socioForm.numeroSeguro &&
       !/^\d+$/.test(socioForm.numeroSeguro)
     ) {
-      errs['socio.numeroSeguro'] = 'Solo dígitos numéricos.';
+      errs.numeroSeguro = 'Solo dígitos numéricos.';
+    }
+
+    if (socioForm.posicion === 'Beneficiario') {
+      if (respList.length === 0) {
+        errs.responsables = 'Un beneficiario debe tener 1 o 2 responsables.';
+      } else if (respList[0]?.responsableUnico === 'Sí' && respList.length !== 1) {
+        errs.responsables = 'Con Responsable Único = Sí debe cargarse 1 responsable.';
+      } else if (respList[0]?.responsableUnico === 'No' && respList.length !== 2) {
+        errs.responsables = 'Con Responsable Único = No deben cargarse 2 responsables.';
+      }
+    } else if (isAdultoODirigentePos(socioForm.posicion) && respList.length > 1) {
+      errs.responsables = 'Adulto y Dirigente admiten 0 o 1 contacto de emergencia.';
     }
 
     respList.forEach((r, idx) => {
       if (!r.rol) errs[`responsables.${idx}.rol`] = 'Seleccioná un rol.';
       if (!r.nombres.trim()) errs[`responsables.${idx}.nombres`] = 'Ingresá nombres y apellidos.';
-      if (!isValidDni(r.dni)) errs[`responsables.${idx}.dni`] = 'DNI inválido (7 u 8 dígitos).';
+      if (!isValidDni(r.dni)) errs[`responsables.${idx}.dni`] = 'DNI inválido (6 a 8 dígitos).';
       if (!isValidTelefono(r.telefono)) {
-        errs[`responsables.${idx}.telefono`] = 'Exactamente 10 dígitos sin 0 ni 15.';
+        errs[`responsables.${idx}.telefono`] = 'Exactamente 10 dígitos numéricos.';
       }
       if (!r.direccion.trim()) errs[`responsables.${idx}.direccion`] = 'Ingresá la dirección.';
       if (!r.localidad.trim()) errs[`responsables.${idx}.localidad`] = 'Ingresá la localidad.';
@@ -215,24 +344,72 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
 
     setSaving(true);
     try {
-      const normalizedResps = respList.map((r) => ({
-        ...r,
-        responsablesSeparados:
-          respList[0].responsableUnico === 'Sí'
-            ? ('No aplica' as SiNoNoAplica)
-            : respList[0].responsablesSeparados,
-      }));
+      const isAdultOrDir = isAdultoODirigentePos(socioForm.posicion);
+      const isBenef = socioForm.posicion === 'Beneficiario';
 
-      await call('saveSocio', {
-        id: editingId,
-        socio: {
-          ...socioForm,
-          numeroSeguro: socioForm.seguro === 'Sí' ? socioForm.numeroSeguro : '',
-        },
-        responsables: normalizedResps,
+      const socioPayload: Record<string, unknown> = {
+        activo: socioForm.activo,
+        seguro: socioForm.seguro,
+        nombres: socioForm.nombres.trim(),
+        posicion: socioForm.posicion,
+        rama: socioForm.rama,
+        unidad: socioForm.unidad,
+        dni: socioForm.dni.trim(),
+        fechaNacimiento: socioForm.fechaNacimiento,
+      };
+      if (socioForm.seguro === 'Sí' && socioForm.numeroSeguro.trim()) {
+        socioPayload.numeroSeguro = socioForm.numeroSeguro.trim();
+      }
+
+      const responsablesPayload = respList.map((r) => {
+        const respUnico: SiNoNoAplica = isAdultOrDir
+          ? 'No aplica'
+          : isBenef && r.responsableUnico === 'No aplica'
+            ? 'Sí'
+            : r.responsableUnico;
+        const respSep: SiNoNoAplica = isAdultOrDir
+          ? 'No aplica'
+          : respList[0]?.responsableUnico === 'No'
+            ? r.responsablesSeparados
+            : 'No aplica';
+
+        return {
+          nombres: r.nombres.trim(),
+          dni: r.dni.trim(),
+          telefono: r.telefono.trim(),
+          rol: r.rol,
+          direccion: r.direccion.trim(),
+          localidad: r.localidad.trim(),
+          responsableUnico: respUnico,
+          responsablesSeparados: respSep,
+        };
       });
+
+      const saved = await call<{ id: string }>('saveSocio', {
+        id: editingId,
+        socio: socioPayload,
+        responsables: responsablesPayload,
+      });
+
+      const isCreate = editingId === null;
+      const assignedId = saved?.id || editingId || '';
       setFormOpen(false);
-      await onSaved?.();
+      setSuccessMessage(
+        isCreate
+          ? `Socio creado correctamente${assignedId ? ` (ID asignado: ${assignedId})` : ''}.`
+          : `Socio actualizado correctamente${assignedId ? ` (ID: ${assignedId})` : ''}.`
+      );
+
+      const reloadTasks: Promise<unknown>[] = [];
+      if (onSaved) reloadTasks.push(Promise.resolve(onSaved()));
+      reloadTasks.push(call('getInicio', {}));
+      if (source !== 'socios' && session?.permisos.socios.ver) {
+        reloadTasks.push(call('listSocios', {}));
+      }
+      if (source !== 'familias' && session?.permisos.familias.ver) {
+        reloadTasks.push(call('listFamilias', {}));
+      }
+      await Promise.allSettled(reloadTasks);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -246,6 +423,15 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
   };
 
   const canEditDetail = !readOnly && detailData?.editable === true;
+  const isBeneficiario = socioForm.posicion === 'Beneficiario';
+  const isAdultOrDir = isAdultoODirigentePos(socioForm.posicion);
+  const respUnicoOptions = useMemo(() => {
+    const base = lists?.respUnico ?? ['Sí', 'No', 'No aplica'];
+    if (isBeneficiario) {
+      return base.filter((opt) => opt !== 'No aplica');
+    }
+    return base;
+  }, [isBeneficiario, lists?.respUnico]);
 
   const modals = (
     <>
@@ -336,14 +522,14 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 label="Nombres y Apellidos"
                 htmlFor="socio-nombres"
                 required
-                error={fieldErrors['socio.nombres']}
+                error={errFor('nombres')}
                 className="sm:col-span-2"
               >
                 <TextInput
                   id="socio-nombres"
                   value={socioForm.nombres}
                   onChange={(e) => setSocioForm((p) => ({ ...p, nombres: e.target.value }))}
-                  hasError={Boolean(fieldErrors['socio.nombres'])}
+                  hasError={Boolean(errFor('nombres'))}
                   disabled={saving}
                 />
               </FormField>
@@ -352,8 +538,8 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 label="DNI"
                 htmlFor="socio-dni"
                 required
-                error={fieldErrors['socio.dni']}
-                helpText="Solo dígitos, máximo 8."
+                error={errFor('dni')}
+                helpText="Solo dígitos, de 6 a 8."
               >
                 <TextInput
                   id="socio-dni"
@@ -365,7 +551,7 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                       dni: digitsOnly(e.target.value, 8),
                     }))
                   }
-                  hasError={Boolean(fieldErrors['socio.dni'])}
+                  hasError={Boolean(errFor('dni'))}
                   disabled={saving}
                 />
               </FormField>
@@ -374,7 +560,7 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 label="Fecha de nacimiento"
                 htmlFor="socio-fnac"
                 required
-                error={fieldErrors['socio.fechaNacimiento']}
+                error={errFor('fechaNacimiento')}
               >
                 <TextInput
                   id="socio-fnac"
@@ -383,7 +569,7 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                   onChange={(e) =>
                     setSocioForm((p) => ({ ...p, fechaNacimiento: e.target.value }))
                   }
-                  hasError={Boolean(fieldErrors['socio.fechaNacimiento'])}
+                  hasError={Boolean(errFor('fechaNacimiento'))}
                   disabled={saving}
                 />
               </FormField>
@@ -392,13 +578,13 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 label="Posición"
                 htmlFor="socio-posicion"
                 required
-                error={fieldErrors['socio.posicion']}
+                error={errFor('posicion')}
               >
                 <SelectInput
                   id="socio-posicion"
                   value={socioForm.posicion}
                   onChange={(e) => handleRamaOrPosicionChange(socioForm.rama, e.target.value)}
-                  hasError={Boolean(fieldErrors['socio.posicion'])}
+                  hasError={Boolean(errFor('posicion'))}
                   disabled={saving}
                 >
                   <option value="">Seleccionar...</option>
@@ -414,13 +600,13 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 label="Rama"
                 htmlFor="socio-rama"
                 required
-                error={fieldErrors['socio.rama']}
+                error={errFor('rama')}
               >
                 <SelectInput
                   id="socio-rama"
                   value={socioForm.rama}
                   onChange={(e) => handleRamaOrPosicionChange(e.target.value, socioForm.posicion)}
-                  hasError={Boolean(fieldErrors['socio.rama'])}
+                  hasError={Boolean(errFor('rama'))}
                   disabled={saving}
                 >
                   <option value="">Seleccionar...</option>
@@ -435,14 +621,14 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
               <FormField
                 label="Unidad"
                 htmlFor="socio-unidad"
-                required
-                error={fieldErrors['socio.unidad']}
+                required={isBeneficiario}
+                error={errFor('unidad')}
               >
                 <SelectInput
                   id="socio-unidad"
                   value={socioForm.unidad}
                   onChange={(e) => setSocioForm((p) => ({ ...p, unidad: e.target.value }))}
-                  hasError={Boolean(fieldErrors['socio.unidad'])}
+                  hasError={Boolean(errFor('unidad'))}
                   disabled={saving}
                 >
                   <option value="">Seleccionar...</option>
@@ -454,13 +640,19 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 </SelectInput>
               </FormField>
 
-              <FormField label="Activo" htmlFor="socio-activo" required>
+              <FormField
+                label="Activo"
+                htmlFor="socio-activo"
+                required
+                error={errFor('activo')}
+              >
                 <SelectInput
                   id="socio-activo"
                   value={socioForm.activo}
                   onChange={(e) =>
                     setSocioForm((p) => ({ ...p, activo: e.target.value as SiNo }))
                   }
+                  hasError={Boolean(errFor('activo'))}
                   disabled={saving}
                 >
                   <option value="Sí">Sí</option>
@@ -468,7 +660,12 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 </SelectInput>
               </FormField>
 
-              <FormField label="Seguro" htmlFor="socio-seguro" required>
+              <FormField
+                label="Seguro"
+                htmlFor="socio-seguro"
+                required
+                error={errFor('seguro')}
+              >
                 <SelectInput
                   id="socio-seguro"
                   value={socioForm.seguro}
@@ -479,6 +676,7 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                       numeroSeguro: e.target.value === 'Sí' ? p.numeroSeguro : '',
                     }))
                   }
+                  hasError={Boolean(errFor('seguro'))}
                   disabled={saving}
                 >
                   <option value="Sí">Sí</option>
@@ -490,7 +688,7 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                 <FormField
                   label="Número Seguro"
                   htmlFor="socio-numseg"
-                  error={fieldErrors['socio.numeroSeguro']}
+                  error={errFor('numeroSeguro')}
                   helpText="Opcional, solo dígitos."
                 >
                   <TextInput
@@ -503,7 +701,7 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
                         numeroSeguro: digitsOnly(e.target.value),
                       }))
                     }
-                    hasError={Boolean(fieldErrors['socio.numeroSeguro'])}
+                    hasError={Boolean(errFor('numeroSeguro'))}
                     disabled={saving}
                   />
                 </FormField>
@@ -512,177 +710,237 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
           </section>
 
           <section className="space-y-4">
-            <div className="border-b border-[#E5EAE5] pb-2 space-y-1">
-              <h3 className="text-sm font-semibold text-[#18201B]">Responsables</h3>
-              <p className="text-xs text-[#55635A] leading-relaxed">
-                {t('socios.ayudaResponsables')}
-              </p>
+            <div className="border-b border-[#E5EAE5] pb-2 flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-[#18201B]">
+                  {isAdultOrDir ? 'Contacto de emergencia' : 'Responsables'}
+                </h3>
+                <p className="text-xs text-[#55635A] leading-relaxed">
+                  {t('socios.ayudaResponsables')}
+                </p>
+              </div>
+              {!isBeneficiario && respList.length === 0 && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleAddContact}
+                  className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-white border border-[#CBD3CC] text-[#1B5E3F] hover:bg-[#F3F5F3] rounded-md inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agregar contacto de emergencia</span>
+                </button>
+              )}
             </div>
 
-            {respList.map((resp, idx) => {
-              const isFirst = idx === 0;
-              const showSeparados = respList[0].responsableUnico === 'No';
+            {fieldErrors.responsables && <ErrorBanner message={fieldErrors.responsables} />}
 
-              return (
-                <div
-                  key={idx}
-                  className="bg-[#FAFBF9] border border-[#DCE2DC] rounded-lg p-4 space-y-4"
-                >
-                  <div className="text-xs font-semibold text-[#1B5E3F]">
-                    Responsable {idx + 1}
-                  </div>
+            {respList.length === 0 ? (
+              <div className="bg-[#FAFBF9] border border-dashed border-[#CBD3CC] rounded-lg px-4 py-5 text-xs text-[#55635A] flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Sin contacto de emergencia cargado (opcional para {socioForm.posicion || 'adultos'}).
+                </span>
+              </div>
+            ) : (
+              respList.map((resp, idx) => {
+                const isFirst = idx === 0;
+                const showSeparados =
+                  !isAdultOrDir &&
+                  (respList[0]?.responsableUnico === 'No' ||
+                    Boolean(fieldErrors[`responsables.${idx}.responsablesSeparados`]));
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <FormField
-                      label="Rol"
-                      htmlFor={`resp-${idx}-rol`}
-                      required
-                      error={fieldErrors[`responsables.${idx}.rol`]}
-                    >
-                      <SelectInput
-                        id={`resp-${idx}-rol`}
-                        value={resp.rol}
-                        onChange={(e) => updateRespField(idx, 'rol', e.target.value)}
-                        hasError={Boolean(fieldErrors[`responsables.${idx}.rol`])}
-                        disabled={saving}
-                      >
-                        <option value="">Seleccionar...</option>
-                        {(lists?.rolesFamilia ?? []).map((rol) => (
-                          <option key={rol} value={rol}>
-                            {rol}
-                          </option>
-                        ))}
-                      </SelectInput>
-                    </FormField>
+                return (
+                  <div
+                    key={idx}
+                    className="bg-[#FAFBF9] border border-[#DCE2DC] rounded-lg p-4 space-y-4"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-[#1B5E3F]">
+                        {isAdultOrDir ? 'Contacto de emergencia' : `Responsable ${idx + 1}`}
+                      </div>
+                      {!isBeneficiario && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={handleRemoveContact}
+                          className="text-xs font-medium text-[#B91C1C] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Quitar contacto</span>
+                        </button>
+                      )}
+                    </div>
 
-                    <FormField
-                      label="Nombres y Apellidos"
-                      htmlFor={`resp-${idx}-nombres`}
-                      required
-                      error={fieldErrors[`responsables.${idx}.nombres`]}
-                      className="sm:col-span-2"
-                    >
-                      <TextInput
-                        id={`resp-${idx}-nombres`}
-                        value={resp.nombres}
-                        onChange={(e) => updateRespField(idx, 'nombres', e.target.value)}
-                        hasError={Boolean(fieldErrors[`responsables.${idx}.nombres`])}
-                        disabled={saving}
-                      />
-                    </FormField>
-
-                    <FormField
-                      label="DNI"
-                      htmlFor={`resp-${idx}-dni`}
-                      required
-                      error={fieldErrors[`responsables.${idx}.dni`]}
-                    >
-                      <TextInput
-                        id={`resp-${idx}-dni`}
-                        inputMode="numeric"
-                        value={resp.dni}
-                        onChange={(e) =>
-                          updateRespField(idx, 'dni', digitsOnly(e.target.value, 8))
-                        }
-                        hasError={Boolean(fieldErrors[`responsables.${idx}.dni`])}
-                        disabled={saving}
-                      />
-                    </FormField>
-
-                    <FormField
-                      label="Teléfono"
-                      htmlFor={`resp-${idx}-tel`}
-                      required
-                      error={fieldErrors[`responsables.${idx}.telefono`]}
-                      helpText="10 dígitos sin 0 ni 15 (ej: 1154829103)."
-                    >
-                      <TextInput
-                        id={`resp-${idx}-tel`}
-                        inputMode="numeric"
-                        value={resp.telefono}
-                        onChange={(e) =>
-                          updateRespField(idx, 'telefono', digitsOnly(e.target.value, 10))
-                        }
-                        hasError={Boolean(fieldErrors[`responsables.${idx}.telefono`])}
-                        disabled={saving}
-                      />
-                    </FormField>
-
-                    <FormField
-                      label="Dirección"
-                      htmlFor={`resp-${idx}-dir`}
-                      required
-                      error={fieldErrors[`responsables.${idx}.direccion`]}
-                    >
-                      <TextInput
-                        id={`resp-${idx}-dir`}
-                        value={resp.direccion}
-                        onChange={(e) => updateRespField(idx, 'direccion', e.target.value)}
-                        hasError={Boolean(fieldErrors[`responsables.${idx}.direccion`])}
-                        disabled={saving}
-                      />
-                    </FormField>
-
-                    <FormField
-                      label="Localidad"
-                      htmlFor={`resp-${idx}-loc`}
-                      required
-                      error={fieldErrors[`responsables.${idx}.localidad`]}
-                    >
-                      <TextInput
-                        id={`resp-${idx}-loc`}
-                        value={resp.localidad}
-                        onChange={(e) => updateRespField(idx, 'localidad', e.target.value)}
-                        hasError={Boolean(fieldErrors[`responsables.${idx}.localidad`])}
-                        disabled={saving}
-                      />
-                    </FormField>
-
-                    <FormField
-                      label="Responsable Único"
-                      htmlFor={`resp-${idx}-unico`}
-                      required
-                    >
-                      <SelectInput
-                        id={`resp-${idx}-unico`}
-                        value={resp.responsableUnico}
-                        onChange={(e) =>
-                          handlePrimaryRespUnicoChange(e.target.value as SiNoNoAplica)
-                        }
-                        disabled={saving || !isFirst}
-                      >
-                        {(lists?.respUnico ?? ['Sí', 'No', 'No aplica']).map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </SelectInput>
-                    </FormField>
-
-                    {showSeparados && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                       <FormField
-                        label="Responsables Separados"
-                        htmlFor={`resp-${idx}-sep`}
+                        label="Rol"
+                        htmlFor={`resp-${idx}-rol`}
                         required
+                        error={fieldErrors[`responsables.${idx}.rol`]}
                       >
                         <SelectInput
-                          id={`resp-${idx}-sep`}
-                          value={resp.responsablesSeparados}
-                          onChange={(e) =>
-                            handlePrimaryRespSeparadosChange(e.target.value as SiNoNoAplica)
-                          }
-                          disabled={saving || !isFirst}
+                          id={`resp-${idx}-rol`}
+                          value={resp.rol}
+                          onChange={(e) => updateRespField(idx, 'rol', e.target.value)}
+                          hasError={Boolean(fieldErrors[`responsables.${idx}.rol`])}
+                          disabled={saving}
                         >
-                          <option value="Sí">Sí</option>
-                          <option value="No">No</option>
-                          <option value="No aplica">No aplica</option>
+                          <option value="">Seleccionar...</option>
+                          {(lists?.rolesFamilia ?? []).map((rol) => (
+                            <option key={rol} value={rol}>
+                              {rol}
+                            </option>
+                          ))}
                         </SelectInput>
                       </FormField>
-                    )}
+
+                      <FormField
+                        label="Nombres y Apellidos"
+                        htmlFor={`resp-${idx}-nombres`}
+                        required
+                        error={fieldErrors[`responsables.${idx}.nombres`]}
+                        className="sm:col-span-2"
+                      >
+                        <TextInput
+                          id={`resp-${idx}-nombres`}
+                          value={resp.nombres}
+                          onChange={(e) => updateRespField(idx, 'nombres', e.target.value)}
+                          hasError={Boolean(fieldErrors[`responsables.${idx}.nombres`])}
+                          disabled={saving}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="DNI"
+                        htmlFor={`resp-${idx}-dni`}
+                        required
+                        error={fieldErrors[`responsables.${idx}.dni`]}
+                        helpText="Solo dígitos, de 6 a 8."
+                      >
+                        <TextInput
+                          id={`resp-${idx}-dni`}
+                          inputMode="numeric"
+                          value={resp.dni}
+                          onChange={(e) =>
+                            updateRespField(idx, 'dni', digitsOnly(e.target.value, 8))
+                          }
+                          hasError={Boolean(fieldErrors[`responsables.${idx}.dni`])}
+                          disabled={saving}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="Teléfono"
+                        htmlFor={`resp-${idx}-tel`}
+                        required
+                        error={fieldErrors[`responsables.${idx}.telefono`]}
+                        helpText="10 dígitos sin 0 ni 15 (ej: 1154829103)."
+                      >
+                        <TextInput
+                          id={`resp-${idx}-tel`}
+                          inputMode="numeric"
+                          value={resp.telefono}
+                          onChange={(e) =>
+                            updateRespField(idx, 'telefono', digitsOnly(e.target.value, 10))
+                          }
+                          hasError={Boolean(fieldErrors[`responsables.${idx}.telefono`])}
+                          disabled={saving}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="Dirección"
+                        htmlFor={`resp-${idx}-dir`}
+                        required
+                        error={fieldErrors[`responsables.${idx}.direccion`]}
+                      >
+                        <TextInput
+                          id={`resp-${idx}-dir`}
+                          value={resp.direccion}
+                          onChange={(e) => updateRespField(idx, 'direccion', e.target.value)}
+                          hasError={Boolean(fieldErrors[`responsables.${idx}.direccion`])}
+                          disabled={saving}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="Localidad"
+                        htmlFor={`resp-${idx}-loc`}
+                        required
+                        error={fieldErrors[`responsables.${idx}.localidad`]}
+                      >
+                        <TextInput
+                          id={`resp-${idx}-loc`}
+                          value={resp.localidad}
+                          onChange={(e) => updateRespField(idx, 'localidad', e.target.value)}
+                          hasError={Boolean(fieldErrors[`responsables.${idx}.localidad`])}
+                          disabled={saving}
+                        />
+                      </FormField>
+
+                      <FormField
+                        label="Responsable Único"
+                        htmlFor={`resp-${idx}-unico`}
+                        required
+                        error={fieldErrors[`responsables.${idx}.responsableUnico`]}
+                      >
+                        <SelectInput
+                          id={`resp-${idx}-unico`}
+                          value={isAdultOrDir ? 'No aplica' : resp.responsableUnico}
+                          onChange={(e) =>
+                            handlePrimaryRespUnicoChange(e.target.value as SiNoNoAplica)
+                          }
+                          hasError={Boolean(
+                            fieldErrors[`responsables.${idx}.responsableUnico`]
+                          )}
+                          disabled={saving || !isFirst || isAdultOrDir}
+                        >
+                          {isAdultOrDir ? (
+                            <option value="No aplica">No aplica</option>
+                          ) : (
+                            respUnicoOptions.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))
+                          )}
+                        </SelectInput>
+                      </FormField>
+
+                      {(showSeparados || isAdultOrDir) && (
+                        <FormField
+                          label="Responsables Separados"
+                          htmlFor={`resp-${idx}-sep`}
+                          required
+                          error={fieldErrors[`responsables.${idx}.responsablesSeparados`]}
+                        >
+                          <SelectInput
+                            id={`resp-${idx}-sep`}
+                            value={isAdultOrDir ? 'No aplica' : resp.responsablesSeparados}
+                            onChange={(e) =>
+                              handlePrimaryRespSeparadosChange(e.target.value as SiNoNoAplica)
+                            }
+                            hasError={Boolean(
+                              fieldErrors[`responsables.${idx}.responsablesSeparados`]
+                            )}
+                            disabled={saving || !isFirst || isAdultOrDir}
+                          >
+                            {isAdultOrDir ? (
+                              <option value="No aplica">No aplica</option>
+                            ) : (
+                              <>
+                                <option value="Sí">Sí</option>
+                                <option value="No">No</option>
+                                <option value="No aplica">No aplica</option>
+                              </>
+                            )}
+                          </SelectInput>
+                        </FormField>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </section>
         </form>
       </Modal>
@@ -692,6 +950,8 @@ export function useSocioModals({ onSaved, readOnly = false }: UseSocioModalsOpti
   return {
     openDetail,
     openNewForm,
+    successMessage,
+    dismissSuccess,
     modals,
   };
 }

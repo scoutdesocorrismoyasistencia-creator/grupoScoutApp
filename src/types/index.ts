@@ -174,6 +174,7 @@ export interface SocioRecord {
 }
 
 export interface ResponsableRecord {
+  id?: string;
   nombres: string;
   dni: string;
   telefono: string;

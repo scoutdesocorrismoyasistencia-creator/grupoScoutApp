@@ -181,7 +181,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
           <DataTable
             data={data?.altasRecientes ?? []}
             columns={altasColumns}
-            getRowKey={(r) => r.idSocio}
+            getRowKey={(r, idx) => `${r.idSocio}-${idx}`}
             actions={altasActions}
             loading={loading}
             searchPlaceholder="Buscar en altas recientes..."
@@ -192,7 +192,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
           <DataTable
             data={data?.sinCompletar ?? []}
             columns={sinCompletarColumns}
-            getRowKey={(r) => r.idSocio}
+            getRowKey={(r, idx) => `${r.idSocio}-${idx}`}
             actions={sinCompletarActions}
             loading={loading}
             searchPlaceholder="Buscar en registros sin completar..."

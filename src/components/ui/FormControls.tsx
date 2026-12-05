@@ -141,3 +141,27 @@ export const ErrorBanner: React.FC<{
     )}
   </div>
 );
+
+export const SuccessBanner: React.FC<{
+  message: string;
+  onDismiss?: () => void;
+}> = ({ message, onDismiss }) => (
+  <div
+    role="status"
+    className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+  >
+    <div className="flex items-center gap-2.5">
+      <span className="inline-block w-2 h-2 rounded-full bg-[#16A34A] shrink-0" aria-hidden="true" />
+      <span className="font-medium">{message}</span>
+    </div>
+    {onDismiss && (
+      <button
+        type="button"
+        onClick={onDismiss}
+        className="px-2.5 py-1 text-xs font-medium bg-white border border-[#BBF7D0] text-[#166534] rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+      >
+        Cerrar
+      </button>
+    )}
+  </div>
+);
