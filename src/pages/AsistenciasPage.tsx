@@ -11,13 +11,12 @@ import {
   type PlanillaSocioItem,
 } from '../types';
 import {
-  currentYearRangeISO,
   formatDateDisplay,
   formatPercentage,
-  getUnidadTodasId,
-  getUnidadesForFilter,
+  getConcreteUnidadesForRama,
   isUnidadTodas,
   resolveOptionName,
+  resolveUnidadFilterName,
   todayISO,
 } from '../utils/format';
 import { DataTable, type TableColumn } from '../components/ui/DataTable';
@@ -25,6 +24,7 @@ import {
   ErrorBanner,
   FormField,
   SelectInput,
+  SuccessBanner,
   SwitchToggle,
   TextInput,
 } from '../components/ui/FormControls';
@@ -35,21 +35,34 @@ import { StatCards, type StatItem } from '../components/ui/StatCards';
 interface AttendanceEditRow {
   idSocio: string;
   nombres: string;
+  rol?: string;
   presente: boolean;
   justificado: boolean;
+  registrado?: boolean;
 }
 
 export const AsistenciasPage: React.FC = () => {
   const { session, lists, t } = useAuth();
-  const yearRange = useMemo(() => currentYearRangeISO(), []);
 
-  const [rama, setRama] = useState<string>(session?.alcance.rama || lists?.ramas[0] || 'Scout');
-  const [unidad, setUnidad] = useState<string>(
-    session?.alcance.unidad || getUnidadTodasId(lists)
+  const todasRamas = Boolean(session?.alcance.todasRamas);
+  const unidadTodas = Boolean(session?.alcance.unidadTodas);
+  const canSelectUnidad = todasRamas || unidadTodas;
+
+  const [rama, setRama] = useState<string>(
+    () => session?.alcance.rama || lists?.ramas[0] || ''
   );
+  const [unidad, setUnidad] = useState<string>(() => {
+    if (canSelectUnidad) {
+      const u = session?.alcance.unidad ?? '';
+      return !u || isUnidadTodas(u, lists) ? '' : u;
+    }
+    return session?.alcance.unidad || '';
+  });
   const [activos, setActivos] = useState<boolean>(true);
-  const [desde, setDesde] = useState<string>(yearRange.desde);
-  const [hasta, setHasta] = useState<string>(yearRange.hasta);
+  const [desde, setDesde] = useState<string>('');
+  const [hasta, setHasta] = useState<string>('');
+  const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [data, setData] = useState<ListAsistenciasResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,43 +89,44 @@ export const AsistenciasPage: React.FC = () => {
 
   const [historicoOpen, setHistoricoOpen] = useState(false);
 
-  const cualquierRama = Boolean(session?.permisos.asistencias.cualquierRama);
-
   const filterUnidades = useMemo(() => {
     if (!lists) return [];
-    return getUnidadesForFilter(lists, rama);
+    return getConcreteUnidadesForRama(lists, rama);
   }, [lists, rama]);
 
   const formUnidades = useMemo(() => {
     if (!lists) return [];
-    return getUnidadesForFilter(lists, formRama);
+    return getConcreteUnidadesForRama(lists, formRama);
   }, [lists, formRama]);
 
   const handleRamaChange = (newRama: string) => {
     setRama(newRama);
-    if (lists) {
-      const units = getUnidadesForFilter(lists, newRama);
-      const nonTodas = units.find((u) => !isUnidadTodas(u.id, lists));
-      setUnidad(nonTodas ? nonTodas.id : getUnidadTodasId(lists));
-    }
+    setUnidad('');
+    setFilterErrors({});
   };
 
   const fetchAsistencias = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setFilterErrors({});
     try {
-      const res = await call<ListAsistenciasResponse>('listAsistencias', {
+      const params: Record<string, unknown> = {
         rama,
         unidad,
         activo: activos,
-        desde,
-        hasta,
-      });
+      };
+      if (desde) params.desde = desde;
+      if (hasta) params.hasta = hasta;
+
+      const res = await call<ListAsistenciasResponse>('listAsistencias', params);
       setData(res);
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'No se pudieron cargar las asistencias.'
-      );
+      if (err instanceof ApiError) {
+        if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
+        setError(err.message);
+      } else {
+        setError('No se pudieron cargar las asistencias.');
+      }
     } finally {
       setLoading(false);
     }
@@ -122,7 +136,23 @@ export const AsistenciasPage: React.FC = () => {
     void fetchAsistencias();
   }, [fetchAsistencias]);
 
+  const resolveInitialModalUnit = useCallback(
+    (targetRama: string): string => {
+      if (!canSelectUnidad) return session?.alcance.unidad || '';
+      const concrete = lists ? getConcreteUnidadesForRama(lists, targetRama) : [];
+      if (unidad && !isUnidadTodas(unidad, lists) && concrete.some((u) => u.id === unidad)) {
+        return unidad;
+      }
+      return concrete[0]?.id ?? '';
+    },
+    [canSelectUnidad, lists, session?.alcance.unidad, unidad]
+  );
+
   const loadPlanilla = useCallback(async (targetRama: string, targetUnidad: string) => {
+    if (!targetRama || !targetUnidad) {
+      setPlanillaItems([]);
+      return;
+    }
     setPlanillaLoading(true);
     setFormError(null);
     try {
@@ -134,11 +164,13 @@ export const AsistenciasPage: React.FC = () => {
         rows.map((r) => ({
           idSocio: r.idSocio,
           nombres: r.nombres,
+          rol: r.rol,
           presente: false,
           justificado: false,
         }))
       );
     } catch (err) {
+      setPlanillaItems([]);
       setFormError(
         err instanceof ApiError ? err.message : 'No se pudo cargar la lista de socios.'
       );
@@ -148,10 +180,13 @@ export const AsistenciasPage: React.FC = () => {
   }, []);
 
   const openTomarAsistencia = () => {
+    const targetRama = todasRamas ? rama : session?.alcance.rama || rama;
+    const targetUnidad = resolveInitialModalUnit(targetRama);
+
     setModo('nuevo');
     setSelectedActividadId('');
-    setFormRama(rama);
-    setFormUnidad(unidad);
+    setFormRama(targetRama);
+    setFormUnidad(targetUnidad);
     setFormFecha(todayISO());
     setFormTipo(lists?.tiposActividad[0] ?? 'Reunión de Sábado');
     setFormDetalle('');
@@ -159,11 +194,17 @@ export const AsistenciasPage: React.FC = () => {
     setFieldErrors({});
     setFormError(null);
     setModalOpen(true);
-    void loadPlanilla(rama, unidad);
+    void loadPlanilla(targetRama, targetUnidad);
   };
 
   const loadActividadesForCorregir = useCallback(
     async (targetRama: string, targetUnidad: string) => {
+      if (!targetRama || !targetUnidad) {
+        setActividadesList([]);
+        setSelectedActividadId('');
+        setPlanillaItems([]);
+        return;
+      }
       setActividadesLoading(true);
       setFormError(null);
       try {
@@ -182,12 +223,15 @@ export const AsistenciasPage: React.FC = () => {
           setFormTipo(detail.tipo);
           setFormDetalle(detail.detalle || '');
           setFormSuspendida(detail.estado === 'Suspendida');
-          setPlanillaItems(detail.items);
+          setPlanillaItems(detail.items ?? []);
         } else {
           setSelectedActividadId('');
           setPlanillaItems([]);
         }
       } catch (err) {
+        setActividadesList([]);
+        setSelectedActividadId('');
+        setPlanillaItems([]);
         setFormError(
           err instanceof ApiError ? err.message : 'No se pudieron cargar las actividades.'
         );
@@ -199,13 +243,23 @@ export const AsistenciasPage: React.FC = () => {
   );
 
   const openCorregirFecha = () => {
+    const targetRama = todasRamas ? rama : session?.alcance.rama || rama;
+    const targetUnidad = resolveInitialModalUnit(targetRama);
+
     setModo('corregir');
-    setFormRama(rama);
-    setFormUnidad(unidad);
+    setFormRama(targetRama);
+    setFormUnidad(targetUnidad);
+    setFormFecha('');
+    setFormTipo('');
+    setFormDetalle('');
+    setFormSuspendida(false);
+    setSelectedActividadId('');
+    setActividadesList([]);
+    setPlanillaItems([]);
     setFieldErrors({});
     setFormError(null);
     setModalOpen(true);
-    void loadActividadesForCorregir(rama, unidad);
+    void loadActividadesForCorregir(targetRama, targetUnidad);
   };
 
   const handleSelectActividad = async (idAct: string) => {
@@ -221,7 +275,7 @@ export const AsistenciasPage: React.FC = () => {
       setFormTipo(detail.tipo);
       setFormDetalle(detail.detalle || '');
       setFormSuspendida(detail.estado === 'Suspendida');
-      setPlanillaItems(detail.items);
+      setPlanillaItems(detail.items ?? []);
     } catch (err) {
       setFormError(
         err instanceof ApiError ? err.message : 'No se pudo cargar la actividad.'
@@ -233,13 +287,13 @@ export const AsistenciasPage: React.FC = () => {
 
   const handleFormRamaChange = (newRama: string) => {
     setFormRama(newRama);
-    let nextUnidad = formUnidad;
+    let nextUnidad = '';
     if (lists) {
-      const units = getUnidadesForFilter(lists, newRama);
-      const nonTodas = units.find((u) => !isUnidadTodas(u.id, lists));
-      nextUnidad = nonTodas ? nonTodas.id : getUnidadTodasId(lists);
+      const concrete = getConcreteUnidadesForRama(lists, newRama);
+      nextUnidad = concrete[0]?.id ?? '';
       setFormUnidad(nextUnidad);
     }
+    setFieldErrors({});
     if (modo === 'nuevo') {
       void loadPlanilla(newRama, nextUnidad);
     } else {
@@ -249,6 +303,7 @@ export const AsistenciasPage: React.FC = () => {
 
   const handleFormUnidadChange = (newUnidad: string) => {
     setFormUnidad(newUnidad);
+    setFieldErrors({});
     if (modo === 'nuevo') {
       void loadPlanilla(formRama, newUnidad);
     } else {
@@ -286,9 +341,13 @@ export const AsistenciasPage: React.FC = () => {
     const errs: Record<string, string> = {};
     const hoy = todayISO();
 
-    if (!formFecha) errs.fecha = 'Seleccioná una fecha.';
-    else if (formFecha > hoy) errs.fecha = 'No se permiten fechas futuras.';
-    if (!formTipo) errs.tipo = 'Seleccioná el tipo de actividad.';
+    if (modo === 'nuevo') {
+      if (!formRama) errs.rama = 'Seleccioná una rama.';
+      if (!formUnidad) errs.unidad = 'Seleccioná una unidad concreta.';
+      if (!formFecha) errs.fecha = 'Seleccioná una fecha.';
+      else if (formFecha > hoy) errs.fecha = 'No se permiten fechas futuras.';
+      if (!formTipo) errs.tipo = 'Seleccioná el tipo de actividad.';
+    }
     if (formTipo === 'Campamento' && !formDetalle.trim()) {
       errs.detalle = 'El detalle es obligatorio para campamentos.';
     }
@@ -300,19 +359,48 @@ export const AsistenciasPage: React.FC = () => {
 
     setSaving(true);
     try {
-      await call('saveAsistencia', {
-        modo,
-        idActividad: modo === 'corregir' ? selectedActividadId : null,
-        rama: formRama,
-        unidad: formUnidad,
-        fecha: formFecha,
-        tipo: formTipo,
-        detalle: formDetalle.trim(),
-        suspendida: formSuspendida,
-        items: formSuspendida ? [] : planillaItems,
-      });
+      const cleanItems = formSuspendida
+        ? []
+        : planillaItems.map((i) => ({
+            idSocio: i.idSocio,
+            presente: i.presente,
+            justificado: i.presente ? false : i.justificado,
+          }));
+
+      const payload: Record<string, unknown> =
+        modo === 'nuevo'
+          ? {
+              modo: 'nuevo',
+              rama: formRama,
+              unidad: formUnidad,
+              fecha: formFecha,
+              tipo: formTipo,
+              detalle: formDetalle.trim(),
+              suspendida: formSuspendida,
+              items: cleanItems,
+            }
+          : {
+              modo: 'corregir',
+              idActividad: selectedActividadId,
+              detalle: formDetalle.trim(),
+              suspendida: formSuspendida,
+              items: cleanItems,
+            };
+
+      await call<{ idActividad: string }>('saveAsistencia', payload);
       setModalOpen(false);
-      await fetchAsistencias();
+      setSuccessMessage('Asistencia guardada correctamente.');
+
+      const reloadTasks: Promise<unknown>[] = [fetchAsistencias()];
+      if (session?.permisos.datosUnidad.ver) {
+        const datosParams: Record<string, unknown> = {
+          rama: formRama,
+          unidad: formUnidad,
+          activo: true,
+        };
+        reloadTasks.push(call('listDatosRama', datosParams));
+      }
+      await Promise.allSettled(reloadTasks);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -327,10 +415,10 @@ export const AsistenciasPage: React.FC = () => {
 
   const statItems: StatItem[] = useMemo(
     () => [
-      { label: 'Rama', value: data?.carteles.rama ?? rama, emphasis: true },
+      { label: 'Rama', value: data?.carteles.rama || rama || '—', emphasis: true },
       {
         label: 'Unidad',
-        value: resolveOptionName(lists?.unidades, data?.carteles.unidad ?? unidad),
+        value: resolveUnidadFilterName(lists, data?.carteles.unidad ?? unidad),
       },
       { label: 'Socios', value: data?.carteles.socios ?? '—' },
     ],
@@ -340,7 +428,7 @@ export const AsistenciasPage: React.FC = () => {
   const columns: TableColumn<AsistenciaResumenItem>[] = useMemo(
     () => [
       { key: 'nombres', header: 'Nombres y Apellidos', accessor: (r) => r.nombres },
-      { key: 'rol', header: 'Rol', accessor: (r) => r.rol },
+      { key: 'rol', header: 'Rol', accessor: (r) => r.rol || '—' },
       {
         key: 'patrulla',
         header: 'Patrulla',
@@ -349,14 +437,14 @@ export const AsistenciasPage: React.FC = () => {
       {
         key: 'asistencias',
         header: 'Asistencias',
-        accessor: (r) => r.asistencias,
+        accessor: (r) => r.asistencias ?? '—',
         align: 'right',
         tabular: true,
       },
       {
         key: 'sabados',
         header: 'Sábados de Actividad',
-        accessor: (r) => r.sabados,
+        accessor: (r) => r.sabados ?? '—',
         align: 'right',
         tabular: true,
       },
@@ -415,14 +503,22 @@ export const AsistenciasPage: React.FC = () => {
         </div>
       </div>
 
+      {successMessage && (
+        <SuccessBanner
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
+      )}
+
       {/* Filters */}
-      <div className="bg-white border border-[#DCE2DC] rounded-lg p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-          <FormField label="Rama" htmlFor="asist-rama">
+      <div className="bg-white border border-[#DCE2DC] rounded-lg p-4 space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
+          <FormField label="Rama" htmlFor="asist-rama" error={filterErrors.rama}>
             <SelectInput
               id="asist-rama"
               value={rama}
-              disabled={!cualquierRama}
+              disabled={!todasRamas}
+              hasError={Boolean(filterErrors.rama)}
               onChange={(e) => handleRamaChange(e.target.value)}
             >
               {(lists?.ramas ?? [rama]).map((r) => (
@@ -433,18 +529,31 @@ export const AsistenciasPage: React.FC = () => {
             </SelectInput>
           </FormField>
 
-          <FormField label="Unidad" htmlFor="asist-unidad">
+          <FormField label="Unidad" htmlFor="asist-unidad" error={filterErrors.unidad}>
             <SelectInput
               id="asist-unidad"
               value={unidad}
-              disabled={!cualquierRama}
-              onChange={(e) => setUnidad(e.target.value)}
+              disabled={!canSelectUnidad}
+              hasError={Boolean(filterErrors.unidad)}
+              onChange={(e) => {
+                setUnidad(e.target.value);
+                setFilterErrors({});
+              }}
             >
-              {filterUnidades.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nombre}
+              {canSelectUnidad ? (
+                <>
+                  <option value="">Todas</option>
+                  {filterUnidades.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nombre}
+                    </option>
+                  ))}
+                </>
+              ) : (
+                <option value={unidad}>
+                  {resolveUnidadFilterName(lists, unidad)}
                 </option>
-              ))}
+              )}
             </SelectInput>
           </FormField>
 
@@ -453,7 +562,11 @@ export const AsistenciasPage: React.FC = () => {
               id="asist-desde"
               type="date"
               value={desde}
-              onChange={(e) => setDesde(e.target.value)}
+              hasError={Boolean(filterErrors.periodo)}
+              onChange={(e) => {
+                setDesde(e.target.value);
+                setFilterErrors({});
+              }}
             />
           </FormField>
 
@@ -462,19 +575,41 @@ export const AsistenciasPage: React.FC = () => {
               id="asist-hasta"
               type="date"
               value={hasta}
-              onChange={(e) => setHasta(e.target.value)}
+              hasError={Boolean(filterErrors.periodo)}
+              onChange={(e) => {
+                setHasta(e.target.value);
+                setFilterErrors({});
+              }}
             />
           </FormField>
 
-          <div className="pb-0.5">
+          <div className="flex items-center justify-between gap-2 sm:pt-7">
             <SwitchToggle
               id="asist-activos"
               checked={activos}
               onChange={setActivos}
               label="Activos"
             />
+            {(desde || hasta) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDesde('');
+                  setHasta('');
+                  setFilterErrors({});
+                }}
+                className="text-xs font-medium text-[#1B5E3F] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Año en curso
+              </button>
+            )}
           </div>
         </div>
+        {filterErrors.periodo && (
+          <p role="alert" className="text-xs text-[#B91C1C]">
+            {filterErrors.periodo}
+          </p>
+        )}
       </div>
 
       <StatCards items={statItems} columns={3} />
@@ -482,7 +617,7 @@ export const AsistenciasPage: React.FC = () => {
       <DataTable
         data={data?.items ?? []}
         columns={columns}
-        getRowKey={(r) => r.idSocio}
+        getRowKey={(r, idx) => r.idSocio || `${idx}`}
         loading={loading}
         error={error}
         onRetry={() => void fetchAsistencias()}
@@ -557,11 +692,16 @@ export const AsistenciasPage: React.FC = () => {
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <FormField label="Rama" htmlFor="form-asist-rama">
+            <FormField
+              label="Rama"
+              htmlFor="form-asist-rama"
+              error={fieldErrors.rama}
+            >
               <SelectInput
                 id="form-asist-rama"
                 value={formRama}
-                disabled={!cualquierRama || modo === 'corregir' || saving}
+                disabled={!todasRamas || saving}
+                hasError={Boolean(fieldErrors.rama)}
                 onChange={(e) => handleFormRamaChange(e.target.value)}
               >
                 {(lists?.ramas ?? [formRama]).map((r) => (
@@ -572,18 +712,27 @@ export const AsistenciasPage: React.FC = () => {
               </SelectInput>
             </FormField>
 
-            <FormField label="Unidad" htmlFor="form-asist-unidad">
+            <FormField
+              label="Unidad"
+              htmlFor="form-asist-unidad"
+              error={fieldErrors.unidad}
+            >
               <SelectInput
                 id="form-asist-unidad"
                 value={formUnidad}
-                disabled={!cualquierRama || modo === 'corregir' || saving}
+                disabled={!canSelectUnidad || saving}
+                hasError={Boolean(fieldErrors.unidad)}
                 onChange={(e) => handleFormUnidadChange(e.target.value)}
               >
-                {formUnidades.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.nombre}
-                  </option>
-                ))}
+                {formUnidades.length === 0 ? (
+                  <option value="">Sin unidades activas</option>
+                ) : (
+                  formUnidades.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nombre}
+                    </option>
+                  ))
+                )}
               </SelectInput>
             </FormField>
 
@@ -600,7 +749,7 @@ export const AsistenciasPage: React.FC = () => {
                 value={formFecha}
                 onChange={(e) => setFormFecha(e.target.value)}
                 hasError={Boolean(fieldErrors.fecha)}
-                disabled={saving}
+                disabled={modo === 'corregir' || saving}
               />
             </FormField>
 
@@ -615,7 +764,7 @@ export const AsistenciasPage: React.FC = () => {
                 value={formTipo}
                 onChange={(e) => setFormTipo(e.target.value)}
                 hasError={Boolean(fieldErrors.tipo)}
-                disabled={saving}
+                disabled={modo === 'corregir' || saving}
               >
                 <option value="">Seleccionar...</option>
                 {(lists?.tiposActividad ?? []).map((tp) => (
@@ -673,6 +822,8 @@ export const AsistenciasPage: React.FC = () => {
                 </h3>
               </div>
 
+              {fieldErrors.items && <ErrorBanner message={fieldErrors.items} />}
+
               {planillaLoading ? (
                 <div className="py-6 text-sm text-[#5B6860] text-center">
                   Cargando planilla...
@@ -688,9 +839,16 @@ export const AsistenciasPage: React.FC = () => {
                       key={item.idSocio}
                       className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:bg-[#F8FAF8]"
                     >
-                      <span className="text-sm font-medium text-[#18201B]">
-                        {item.nombres}
-                      </span>
+                      <div className="min-w-0">
+                        <span className="text-sm font-medium text-[#18201B]">
+                          {item.nombres}
+                        </span>
+                        {item.registrado === false && (
+                          <span className="ml-2 text-xs text-[#66736A]">
+                            (sin registro previo)
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-5 shrink-0">
                         <label className="inline-flex items-center gap-2 min-h-[36px] cursor-pointer text-sm text-[#18201B]">
                           <input

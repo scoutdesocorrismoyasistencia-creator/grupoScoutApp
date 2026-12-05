@@ -87,6 +87,7 @@ function normalizeSession(raw: Session): Session {
       rama: raw.alcance?.rama ?? '',
       unidad: raw.alcance?.unidad ?? '',
       todasRamas: Boolean(raw.alcance?.todasRamas),
+      unidadTodas: Boolean(raw.alcance?.unidadTodas),
     },
     permisos: {
       socios: raw.permisos?.socios ?? { ver: false, crear: false, editar: false },

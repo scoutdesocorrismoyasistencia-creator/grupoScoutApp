@@ -132,6 +132,22 @@ export function getUnidadesForFilter(lists: ListsData, rama: string): UnidadOpti
   });
 }
 
+export function getConcreteUnidadesForRama(lists: ListsData, rama: string): UnidadOption[] {
+  return lists.unidades.filter((u) => {
+    if (!u.activa || isUnidadTodasOption(u)) return false;
+    if (!rama) return false;
+    return u.rama === rama;
+  });
+}
+
+export function resolveUnidadFilterName(
+  lists: ListsData | null | undefined,
+  unidadId?: string | null
+): string {
+  if (!unidadId || isUnidadTodas(unidadId, lists)) return 'Todas';
+  return resolveOptionName(lists?.unidades, unidadId);
+}
+
 export function getPatrullasForUnidad(
   lists: ListsData,
   rama: string,

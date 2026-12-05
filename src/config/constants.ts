@@ -13,6 +13,17 @@ export const REAL_ACTIONS: readonly string[] = [
   'getSocio',
   'saveSocio',
   'listFamilias',
+  'listDatosRama',
+  'getDatosRama',
+  'saveDatosRama',
+  'listEspecialidades',
+  'getSociosParaEspecialidad',
+  'saveEspecialidad',
+  'listAsistencias',
+  'getPlanilla',
+  'listActividades',
+  'getActividad',
+  'saveAsistencia',
 ];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

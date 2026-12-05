@@ -16,15 +16,15 @@ import {
   digitsOnly,
   formatDateDisplay,
   formatPercentage,
+  getConcreteUnidadesForRama,
   getJerarquiasForRamaAndRol,
   getPatrullasForUnidad,
   getProgresionesForRamaAndRol,
-  getUnidadTodasId,
-  getUnidadesForFilter,
   isLobatosOrRover,
   isUnidadTodas,
   isValidUrl,
   resolveOptionName,
+  resolveUnidadFilterName,
   todayISO,
 } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
@@ -32,6 +32,7 @@ import {
   ErrorBanner,
   FormField,
   SelectInput,
+  SuccessBanner,
   SwitchToggle,
   TextAreaInput,
   TextInput,
@@ -46,19 +47,30 @@ export const DatosRamasPage: React.FC = () => {
 
   const canDatosUnidad = Boolean(session?.permisos.datosUnidad.ver);
   const canEspecialidades = Boolean(session?.permisos.especialidades.ver);
+  const todasRamas = Boolean(session?.alcance.todasRamas);
+  const unidadTodas = Boolean(session?.alcance.unidadTodas);
+  const canSelectUnidad = todasRamas || unidadTodas;
 
   const [activeTab, setActiveTab] = useState<'datosUnidad' | 'especialidades'>(
     canDatosUnidad ? 'datosUnidad' : 'especialidades'
   );
 
   // Common controls
-  const [rama, setRama] = useState<string>(session?.alcance.rama || lists?.ramas[0] || 'Scout');
-  const [unidad, setUnidad] = useState<string>(
-    session?.alcance.unidad || getUnidadTodasId(lists)
+  const [rama, setRama] = useState<string>(
+    () => session?.alcance.rama || lists?.ramas[0] || ''
   );
+  const [unidad, setUnidad] = useState<string>(() => {
+    if (canSelectUnidad) {
+      const u = session?.alcance.unidad ?? '';
+      return !u || isUnidadTodas(u, lists) ? '' : u;
+    }
+    return session?.alcance.unidad || '';
+  });
   const [activos, setActivos] = useState<boolean>(true);
   const [desde, setDesde] = useState<string>('');
   const [hasta, setHasta] = useState<string>('');
+  const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Datos Unidad state
   const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(null);
@@ -96,6 +108,7 @@ export const DatosRamasPage: React.FC = () => {
   const [espEditingId, setEspEditingId] = useState<string | null>(null);
   const [espReadOnly, setEspReadOnly] = useState(false);
   const [espSocios, setEspSocios] = useState<SocioParaSelect[]>([]);
+  const [espSociosLoading, setEspSociosLoading] = useState(false);
   const [espForm, setEspForm] = useState({
     idSocio: '',
     area: '',
@@ -110,30 +123,27 @@ export const DatosRamasPage: React.FC = () => {
   // Historico Modal
   const [historicoOpen, setHistoricoOpen] = useState(false);
 
-  const todasRamas = Boolean(session?.alcance.todasRamas);
-
-  const filterUnidades = useMemo(() => {
+  const concreteUnidades = useMemo(() => {
     if (!lists) return [];
-    return getUnidadesForFilter(lists, rama);
+    return getConcreteUnidadesForRama(lists, rama);
   }, [lists, rama]);
 
   const handleRamaChange = (newRama: string) => {
     setRama(newRama);
-    if (lists) {
-      const units = getUnidadesForFilter(lists, newRama);
-      const nonTodas = units.find((u) => !isUnidadTodas(u.id, lists));
-      setUnidad(nonTodas ? nonTodas.id : getUnidadTodasId(lists));
-    }
+    setUnidad('');
+    setFilterErrors({});
   };
 
   const fetchTabData = useCallback(async () => {
-    const params = {
+    const params: Record<string, unknown> = {
       rama,
       unidad,
       activo: activos,
-      ...(desde ? { desde } : {}),
-      ...(hasta ? { hasta } : {}),
     };
+    if (desde) params.desde = desde;
+    if (hasta) params.hasta = hasta;
+
+    setFilterErrors({});
 
     if (activeTab === 'datosUnidad' && canDatosUnidad) {
       setUnidadLoading(true);
@@ -142,9 +152,12 @@ export const DatosRamasPage: React.FC = () => {
         const res = await call<ListDatosRamaResponse>('listDatosRama', params);
         setUnidadData(res);
       } catch (err) {
-        setUnidadError(
-          err instanceof ApiError ? err.message : 'No se pudieron cargar los datos de unidad.'
-        );
+        if (err instanceof ApiError) {
+          if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
+          setUnidadError(err.message);
+        } else {
+          setUnidadError('No se pudieron cargar los datos de unidad.');
+        }
       } finally {
         setUnidadLoading(false);
       }
@@ -155,9 +168,12 @@ export const DatosRamasPage: React.FC = () => {
         const res = await call<ListEspecialidadesResponse>('listEspecialidades', params);
         setEspData(res);
       } catch (err) {
-        setEspError(
-          err instanceof ApiError ? err.message : 'No se pudieron cargar las especialidades.'
-        );
+        if (err instanceof ApiError) {
+          if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
+          setEspError(err.message);
+        } else {
+          setEspError('No se pudieron cargar las especialidades.');
+        }
       } finally {
         setEspLoading(false);
       }
@@ -170,13 +186,14 @@ export const DatosRamasPage: React.FC = () => {
 
   // Open Datos Unidad 2-tab modal
   const openDatosUnidadModal = useCallback(async (row: DatosRamaItem) => {
+    if (!row.id) return;
     setDrModalOpen(true);
     setDrLoading(true);
     setDrError(null);
     setDrSaveError(null);
     setDrFieldErrors({});
     setDrDetail(null);
-    setDrModalTab(row.editable ? 'edicion' : 'consulta');
+    setDrModalTab('edicion');
 
     try {
       const res = await call<DatosRamaDetailResponse>('getDatosRama', { id: row.id });
@@ -193,9 +210,6 @@ export const DatosRamasPage: React.FC = () => {
         investidura: reg.investidura || 'No',
         legajo: reg.legajo || '',
       });
-      if (!reg.editable || res.socio.activo !== 'Sí') {
-        setDrModalTab('consulta');
-      }
     } catch (err) {
       setDrError(
         err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del registro.'
@@ -205,16 +219,20 @@ export const DatosRamasPage: React.FC = () => {
     }
   }, []);
 
+  const canEditModal = Boolean(
+    drDetail && (drDetail.editable ?? drDetail.registro.editable)
+  );
+
   const handleSaveDatosRama = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!drDetail) return;
+    if (!drDetail || !canEditModal) return;
     setDrSaveError(null);
     const errs: Record<string, string> = {};
     if (drForm.numeroPertenencia && !/^\d{1,4}$/.test(drForm.numeroPertenencia)) {
       errs.numeroPertenencia = 'Hasta 4 dígitos numéricos.';
     }
     if (drForm.legajo && !isValidUrl(drForm.legajo)) {
-      errs.legajo = 'Ingresá una URL válida (http:// o https://).';
+      errs.legajo = 'Ingresá una URL válida (https://...).';
     }
     if (Object.keys(errs).length > 0) {
       setDrFieldErrors(errs);
@@ -225,9 +243,20 @@ export const DatosRamasPage: React.FC = () => {
     try {
       await call('saveDatosRama', {
         id: drDetail.registro.id,
-        registro: drForm,
+        registro: {
+          fechaIngreso: drForm.fechaIngreso,
+          numeroPertenencia: drForm.numeroPertenencia.trim(),
+          jerarquia: drForm.jerarquia,
+          patrulla: drForm.patrulla,
+          promesa: drForm.promesa,
+          progresion: drForm.progresion,
+          lealtad: drForm.lealtad,
+          investidura: drForm.investidura,
+          legajo: drForm.legajo.trim(),
+        },
       });
       setDrModalOpen(false);
+      setSuccessMessage('Datos de unidad actualizados correctamente.');
       await fetchTabData();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -248,9 +277,11 @@ export const DatosRamasPage: React.FC = () => {
       setEspSaveError(null);
       setEspFieldErrors({});
 
+      const isReadOnly = Boolean(existing && !existing.editable);
+
       if (existing) {
         setEspEditingId(existing.id);
-        setEspReadOnly(!existing.editable);
+        setEspReadOnly(isReadOnly);
         setEspForm({
           idSocio: existing.idSocio,
           area: existing.area,
@@ -262,6 +293,7 @@ export const DatosRamasPage: React.FC = () => {
       } else {
         setEspEditingId(null);
         setEspReadOnly(false);
+        setEspSocios([]);
         setEspForm({
           idSocio: '',
           area: lists?.areas[0] ?? '',
@@ -271,21 +303,32 @@ export const DatosRamasPage: React.FC = () => {
         });
       }
 
-      try {
-        const list = await call<SocioParaSelect[]>('getSociosParaEspecialidad', {
-          rama,
-          unidad,
-        });
-        if (existing && !list.some((s) => s.idSocio === existing.idSocio)) {
-          setEspSocios([{ idSocio: existing.idSocio, nombres: existing.nombres }, ...list]);
-        } else {
-          setEspSocios(list);
-          if (!existing && list.length > 0) {
-            setEspForm((prev) => ({ ...prev, idSocio: list[0].idSocio }));
+      if (!isReadOnly) {
+        setEspSociosLoading(true);
+        try {
+          const list = await call<SocioParaSelect[]>('getSociosParaEspecialidad', {
+            rama,
+            unidad,
+          });
+          if (existing && !list.some((s) => s.idSocio === existing.idSocio)) {
+            setEspSocios([{ idSocio: existing.idSocio, nombres: existing.nombres }, ...list]);
+          } else {
+            setEspSocios(list);
+            if (!existing && list.length > 0) {
+              setEspForm((prev) => ({ ...prev, idSocio: list[0].idSocio }));
+            }
           }
+        } catch (err) {
+          if (!existing) {
+            setEspSaveError(
+              err instanceof ApiError
+                ? err.message
+                : 'No se pudo cargar la lista de socios.'
+            );
+          }
+        } finally {
+          setEspSociosLoading(false);
         }
-      } catch {
-        // Keep fallback
       }
     },
     [lists, rama, unidad]
@@ -293,6 +336,7 @@ export const DatosRamasPage: React.FC = () => {
 
   const handleSaveEspecialidad = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (espReadOnly) return;
     setEspSaveError(null);
     const errs: Record<string, string> = {};
     if (!espForm.idSocio) errs.idSocio = 'Seleccioná un socio.';
@@ -309,9 +353,18 @@ export const DatosRamasPage: React.FC = () => {
     try {
       await call('saveEspecialidad', {
         id: espEditingId,
-        ...espForm,
+        idSocio: espForm.idSocio,
+        area: espForm.area,
+        especialidad: espForm.especialidad.trim(),
+        fechaEntrega: espForm.fechaEntrega,
+        observaciones: espForm.observaciones.trim(),
       });
       setEspModalOpen(false);
+      setSuccessMessage(
+        espEditingId
+          ? 'Especialidad actualizada correctamente.'
+          : 'Especialidad otorgada correctamente.'
+      );
       await fetchTabData();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -330,10 +383,10 @@ export const DatosRamasPage: React.FC = () => {
 
   const statItems: StatItem[] = useMemo(
     () => [
-      { label: 'Rama', value: activeCarteles?.rama ?? rama, emphasis: true },
+      { label: 'Rama', value: activeCarteles?.rama || rama || '—', emphasis: true },
       {
         label: 'Unidad',
-        value: resolveOptionName(lists?.unidades, activeCarteles?.unidad ?? unidad),
+        value: resolveUnidadFilterName(lists, activeCarteles?.unidad ?? unidad),
       },
       { label: 'Beneficiarios', value: activeCarteles?.beneficiarios ?? '—' },
       { label: 'Dirigentes', value: activeCarteles?.dirigentes ?? '—' },
@@ -403,7 +456,7 @@ export const DatosRamasPage: React.FC = () => {
         header: 'Legajo',
         accessor: (r) => (r.legajo ? 'Disponible' : '—'),
         render: (r) =>
-          r.legajo ? (
+          r.legajo && isValidUrl(r.legajo) ? (
             <a
               href={r.legajo}
               target="_blank"
@@ -447,12 +500,12 @@ export const DatosRamasPage: React.FC = () => {
     () => [
       {
         label: 'Editar datos',
-        visible: (r) => r.editable,
+        visible: (r) => Boolean(r.id) && r.editable,
         onClick: (r) => void openDatosUnidadModal(r),
       },
       {
         label: 'Consultar ficha',
-        visible: (r) => !r.editable,
+        visible: (r) => Boolean(r.id) && !r.editable,
         onClick: (r) => void openDatosUnidadModal(r),
       },
     ],
@@ -497,13 +550,10 @@ export const DatosRamasPage: React.FC = () => {
 
   // Modal dependent dropdowns for Datos Unidad edit
   const modalRama = drDetail?.registro.rama ?? rama;
-  const modalUnidad = drDetail?.socio.unidad ?? unidad;
+  const modalUnidad = drDetail?.registro.unidad || drDetail?.socio.unidad || unidad;
   const modalRol = drDetail?.registro.rol ?? 'Beneficiario';
   const isModalDirigente = modalRol === 'Dirigente';
   const hideModalLealtadInv = isModalDirigente || isLobatosOrRover(modalRama);
-  const canEditModal = Boolean(
-    drDetail?.registro.editable && drDetail?.socio.activo === 'Sí'
-  );
 
   const modalJerarquias = useMemo(() => {
     if (!lists) return [];
@@ -591,14 +641,22 @@ export const DatosRamasPage: React.FC = () => {
         )}
       </div>
 
+      {successMessage && (
+        <SuccessBanner
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
+      )}
+
       {/* Common Filter Bar */}
-      <div className="bg-white border border-[#DCE2DC] rounded-lg p-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-          <FormField label="Rama" htmlFor="dr-rama">
+      <div className="bg-white border border-[#DCE2DC] rounded-lg p-4 space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
+          <FormField label="Rama" htmlFor="dr-rama" error={filterErrors.rama}>
             <SelectInput
               id="dr-rama"
               value={rama}
               disabled={!todasRamas}
+              hasError={Boolean(filterErrors.rama)}
               onChange={(e) => handleRamaChange(e.target.value)}
             >
               {(lists?.ramas ?? [rama]).map((r) => (
@@ -609,18 +667,31 @@ export const DatosRamasPage: React.FC = () => {
             </SelectInput>
           </FormField>
 
-          <FormField label="Unidad" htmlFor="dr-unidad">
+          <FormField label="Unidad" htmlFor="dr-unidad" error={filterErrors.unidad}>
             <SelectInput
               id="dr-unidad"
               value={unidad}
-              disabled={!todasRamas}
-              onChange={(e) => setUnidad(e.target.value)}
+              disabled={!canSelectUnidad}
+              hasError={Boolean(filterErrors.unidad)}
+              onChange={(e) => {
+                setUnidad(e.target.value);
+                setFilterErrors({});
+              }}
             >
-              {filterUnidades.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.nombre}
+              {canSelectUnidad ? (
+                <>
+                  <option value="">Todas</option>
+                  {concreteUnidades.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nombre}
+                    </option>
+                  ))}
+                </>
+              ) : (
+                <option value={unidad}>
+                  {resolveUnidadFilterName(lists, unidad)}
                 </option>
-              ))}
+              )}
             </SelectInput>
           </FormField>
 
@@ -629,7 +700,11 @@ export const DatosRamasPage: React.FC = () => {
               id="dr-desde"
               type="date"
               value={desde}
-              onChange={(e) => setDesde(e.target.value)}
+              hasError={Boolean(filterErrors.periodo)}
+              onChange={(e) => {
+                setDesde(e.target.value);
+                setFilterErrors({});
+              }}
             />
           </FormField>
 
@@ -638,11 +713,15 @@ export const DatosRamasPage: React.FC = () => {
               id="dr-hasta"
               type="date"
               value={hasta}
-              onChange={(e) => setHasta(e.target.value)}
+              hasError={Boolean(filterErrors.periodo)}
+              onChange={(e) => {
+                setHasta(e.target.value);
+                setFilterErrors({});
+              }}
             />
           </FormField>
 
-          <div className="flex items-center justify-between gap-2 pb-0.5">
+          <div className="flex items-center justify-between gap-2 sm:pt-7">
             <SwitchToggle
               id="dr-activos"
               checked={activos}
@@ -655,6 +734,7 @@ export const DatosRamasPage: React.FC = () => {
                 onClick={() => {
                   setDesde('');
                   setHasta('');
+                  setFilterErrors({});
                 }}
                 className="text-xs font-medium text-[#1B5E3F] hover:underline whitespace-nowrap cursor-pointer"
               >
@@ -663,6 +743,11 @@ export const DatosRamasPage: React.FC = () => {
             )}
           </div>
         </div>
+        {filterErrors.periodo && (
+          <p role="alert" className="text-xs text-[#B91C1C]">
+            {filterErrors.periodo}
+          </p>
+        )}
       </div>
 
       <StatCards items={statItems} columns={4} />
@@ -671,7 +756,7 @@ export const DatosRamasPage: React.FC = () => {
         <DataTable
           data={unidadData?.items ?? []}
           columns={datosUnidadColumns}
-          getRowKey={(r) => r.id}
+          getRowKey={(r, idx) => r.id || `${r.idSocio}-${idx}`}
           actions={datosUnidadActions}
           loading={unidadLoading}
           error={unidadError}
@@ -684,7 +769,7 @@ export const DatosRamasPage: React.FC = () => {
         <DataTable
           data={espData?.items ?? []}
           columns={espColumns}
-          getRowKey={(r) => r.id}
+          getRowKey={(r, idx) => r.id || `${r.idSocio}-${idx}`}
           actions={espActions}
           loading={espLoading}
           error={espError}
@@ -739,21 +824,19 @@ export const DatosRamasPage: React.FC = () => {
               role="tablist"
               className="inline-flex p-1 bg-[#EAEFEA] rounded-lg border border-[#DCE2DC]"
             >
-              {canEditModal && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={drModalTab === 'edicion'}
-                  onClick={() => setDrModalTab('edicion')}
-                  className={`min-h-[36px] px-4 py-1 text-sm font-medium rounded-md transition-colors cursor-pointer ${
-                    drModalTab === 'edicion'
-                      ? 'bg-white text-[#18201B] shadow-xs'
-                      : 'text-[#55635A] hover:text-[#18201B]'
-                  }`}
-                >
-                  Edición
-                </button>
-              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drModalTab === 'edicion'}
+                onClick={() => setDrModalTab('edicion')}
+                className={`min-h-[36px] px-4 py-1 text-sm font-medium rounded-md transition-colors cursor-pointer ${
+                  drModalTab === 'edicion'
+                    ? 'bg-white text-[#18201B] shadow-xs'
+                    : 'text-[#55635A] hover:text-[#18201B]'
+                }`}
+              >
+                Edición
+              </button>
               <button
                 type="button"
                 role="tab"
@@ -769,7 +852,7 @@ export const DatosRamasPage: React.FC = () => {
               </button>
             </div>
 
-            {drModalTab === 'edicion' && canEditModal ? (
+            {drModalTab === 'edicion' ? (
               <form
                 id="datos-rama-form"
                 onSubmit={handleSaveDatosRama}
@@ -793,7 +876,11 @@ export const DatosRamasPage: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  <FormField label="Fecha de ingreso" htmlFor="dr-f-ingreso">
+                  <FormField
+                    label="Fecha de ingreso"
+                    htmlFor="dr-f-ingreso"
+                    error={drFieldErrors.fechaIngreso}
+                  >
                     <TextInput
                       id="dr-f-ingreso"
                       type="date"
@@ -801,7 +888,8 @@ export const DatosRamasPage: React.FC = () => {
                       onChange={(e) =>
                         setDrForm((p) => ({ ...p, fechaIngreso: e.target.value }))
                       }
-                      disabled={drSaving}
+                      hasError={Boolean(drFieldErrors.fechaIngreso)}
+                      disabled={!canEditModal || drSaving}
                     />
                   </FormField>
 
@@ -822,18 +910,23 @@ export const DatosRamasPage: React.FC = () => {
                         }))
                       }
                       hasError={Boolean(drFieldErrors.numeroPertenencia)}
-                      disabled={drSaving}
+                      disabled={!canEditModal || drSaving}
                     />
                   </FormField>
 
-                  <FormField label="Jerarquía" htmlFor="dr-f-jer">
+                  <FormField
+                    label="Jerarquía"
+                    htmlFor="dr-f-jer"
+                    error={drFieldErrors.jerarquia}
+                  >
                     <SelectInput
                       id="dr-f-jer"
                       value={drForm.jerarquia}
                       onChange={(e) =>
                         setDrForm((p) => ({ ...p, jerarquia: e.target.value }))
                       }
-                      disabled={drSaving}
+                      hasError={Boolean(drFieldErrors.jerarquia)}
+                      disabled={!canEditModal || drSaving}
                     >
                       <option value="">Sin asignar</option>
                       {modalJerarquias.map((j) => (
@@ -845,14 +938,19 @@ export const DatosRamasPage: React.FC = () => {
                   </FormField>
 
                   {!isModalDirigente && (
-                    <FormField label="Patrulla" htmlFor="dr-f-pat">
+                    <FormField
+                      label="Patrulla"
+                      htmlFor="dr-f-pat"
+                      error={drFieldErrors.patrulla}
+                    >
                       <SelectInput
                         id="dr-f-pat"
                         value={drForm.patrulla}
                         onChange={(e) =>
                           setDrForm((p) => ({ ...p, patrulla: e.target.value }))
                         }
-                        disabled={drSaving}
+                        hasError={Boolean(drFieldErrors.patrulla)}
+                        disabled={!canEditModal || drSaving}
                       >
                         <option value="">Sin asignar</option>
                         {modalPatrullas.map((pt) => (
@@ -864,28 +962,38 @@ export const DatosRamasPage: React.FC = () => {
                     </FormField>
                   )}
 
-                  <FormField label="Promesa" htmlFor="dr-f-prom">
+                  <FormField
+                    label="Promesa"
+                    htmlFor="dr-f-prom"
+                    error={drFieldErrors.promesa}
+                  >
                     <SelectInput
                       id="dr-f-prom"
                       value={drForm.promesa}
                       onChange={(e) =>
                         setDrForm((p) => ({ ...p, promesa: e.target.value }))
                       }
-                      disabled={drSaving}
+                      hasError={Boolean(drFieldErrors.promesa)}
+                      disabled={!canEditModal || drSaving}
                     >
                       <option value="Sí">Sí</option>
                       <option value="No">No</option>
                     </SelectInput>
                   </FormField>
 
-                  <FormField label="Progresión" htmlFor="dr-f-prog">
+                  <FormField
+                    label="Progresión"
+                    htmlFor="dr-f-prog"
+                    error={drFieldErrors.progresion}
+                  >
                     <SelectInput
                       id="dr-f-prog"
                       value={drForm.progresion}
                       onChange={(e) =>
                         setDrForm((p) => ({ ...p, progresion: e.target.value }))
                       }
-                      disabled={drSaving}
+                      hasError={Boolean(drFieldErrors.progresion)}
+                      disabled={!canEditModal || drSaving}
                     >
                       <option value="">Sin asignar</option>
                       {modalProgresiones.map((pg) => (
@@ -898,14 +1006,19 @@ export const DatosRamasPage: React.FC = () => {
 
                   {!hideModalLealtadInv && (
                     <>
-                      <FormField label="Lealtad a la Patrulla" htmlFor="dr-f-leal">
+                      <FormField
+                        label="Lealtad a la Patrulla"
+                        htmlFor="dr-f-leal"
+                        error={drFieldErrors.lealtad}
+                      >
                         <SelectInput
                           id="dr-f-leal"
                           value={drForm.lealtad}
                           onChange={(e) =>
                             setDrForm((p) => ({ ...p, lealtad: e.target.value }))
                           }
-                          disabled={drSaving}
+                          hasError={Boolean(drFieldErrors.lealtad)}
+                          disabled={!canEditModal || drSaving}
                         >
                           <option value="Sí">Sí</option>
                           <option value="No">No</option>
@@ -915,6 +1028,7 @@ export const DatosRamasPage: React.FC = () => {
                       <FormField
                         label="Investidura Guía/Sub Guía"
                         htmlFor="dr-f-inv"
+                        error={drFieldErrors.investidura}
                       >
                         <SelectInput
                           id="dr-f-inv"
@@ -922,7 +1036,8 @@ export const DatosRamasPage: React.FC = () => {
                           onChange={(e) =>
                             setDrForm((p) => ({ ...p, investidura: e.target.value }))
                           }
-                          disabled={drSaving}
+                          hasError={Boolean(drFieldErrors.investidura)}
+                          disabled={!canEditModal || drSaving}
                         >
                           <option value="Sí">Sí</option>
                           <option value="No">No</option>
@@ -947,7 +1062,7 @@ export const DatosRamasPage: React.FC = () => {
                           setDrForm((p) => ({ ...p, legajo: e.target.value }))
                         }
                         hasError={Boolean(drFieldErrors.legajo)}
-                        disabled={drSaving}
+                        disabled={!canEditModal || drSaving}
                       />
                       {drForm.legajo && isValidUrl(drForm.legajo) && (
                         <a
@@ -1000,7 +1115,7 @@ export const DatosRamasPage: React.FC = () => {
               <button
                 type="submit"
                 form="especialidad-form"
-                disabled={espSaving}
+                disabled={espSaving || espSociosLoading}
                 className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
               >
                 {espSaving ? 'Guardando...' : 'Guardar'}
@@ -1023,9 +1138,11 @@ export const DatosRamasPage: React.FC = () => {
               value={espForm.idSocio}
               onChange={(e) => setEspForm((p) => ({ ...p, idSocio: e.target.value }))}
               hasError={Boolean(espFieldErrors.idSocio)}
-              disabled={espReadOnly || espSaving}
+              disabled={espReadOnly || espSaving || espSociosLoading}
             >
-              <option value="">Seleccionar beneficiario...</option>
+              <option value="">
+                {espSociosLoading ? 'Cargando socios...' : 'Seleccionar socio...'}
+              </option>
               {espSocios.map((s) => (
                 <option key={s.idSocio} value={s.idSocio}>
                   {s.nombres}

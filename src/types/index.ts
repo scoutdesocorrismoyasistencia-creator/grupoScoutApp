@@ -53,6 +53,7 @@ export interface Session {
     rama: string;
     unidad: string;
     todasRamas: boolean;
+    unidadTodas?: boolean;
   };
   permisos: SessionPermisos;
 }
@@ -265,6 +266,7 @@ export interface DatosRamaDetailResponse {
   registro: DatosRamaItem & { rama: string; activo: SiNo };
   socio: SocioRecord;
   responsables: ResponsableRecord[];
+  editable?: boolean;
 }
 
 export interface EspecialidadItem {
@@ -325,17 +327,23 @@ export interface ActividadSummary {
   fecha: string;
   tipo: string;
   estado: string;
+  detalle?: string;
+  unidad?: string;
 }
 
 export interface ActividadAsistenciaRow {
   idSocio: string;
   nombres: string;
+  rol?: string;
   presente: boolean;
   justificado: boolean;
+  registrado?: boolean;
 }
 
 export interface ActividadDetailResponse {
   idActividad: string;
+  rama?: string;
+  unidad?: string;
   tipo: string;
   fecha: string;
   detalle: string;
