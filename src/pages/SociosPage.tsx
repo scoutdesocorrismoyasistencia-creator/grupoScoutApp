@@ -28,6 +28,8 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [historicoOpen, setHistoricoOpen] = useState(false);
+  const [historicoSocioId, setHistoricoSocioId] = useState<string>('');
+  const [historicoFromMenu, setHistoricoFromMenu] = useState(false);
 
   const fetchSocios = useCallback(async () => {
     setLoading(true);
@@ -125,14 +127,30 @@ export const SociosPage: React.FC<SociosPageProps> = ({
     [lists]
   );
 
+  const canVerHistorico = session?.permisos.historico?.socios !== false;
+
   const rowActions: RowAction<SocioSummary>[] = useMemo(
     () => [
       {
         label: 'Ver ficha',
         onClick: (row) => void openDetail(row.id),
       },
+      {
+        label: 'Ver histórico',
+        visible: () => canVerHistorico,
+        onClick: (row) => {
+          setHistoricoSocioId(row.id);
+          setHistoricoFromMenu(true);
+          setHistoricoOpen(true);
+        },
+      },
     ],
-    [openDetail]
+    [openDetail, canVerHistorico]
+  );
+
+  const historicoSociosOptions = useMemo(
+    () => (data?.items ?? []).map((s) => ({ id: s.id, nombres: s.nombres })),
+    [data?.items]
   );
 
   return (
@@ -146,10 +164,14 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {session?.permisos.historico?.socios !== false && (
+          {canVerHistorico && (
             <button
               type="button"
-              onClick={() => setHistoricoOpen(true)}
+              onClick={() => {
+                setHistoricoSocioId('');
+                setHistoricoFromMenu(false);
+                setHistoricoOpen(true);
+              }}
               className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <History className="w-4 h-4 text-[#55635A]" />
@@ -195,6 +217,9 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         onClose={() => setHistoricoOpen(false)}
         modulo="socios"
         titulo="Socios"
+        initialIdSocio={historicoSocioId}
+        showSocioFilter={historicoFromMenu}
+        sociosOptions={historicoSociosOptions}
       />
     </div>
   );

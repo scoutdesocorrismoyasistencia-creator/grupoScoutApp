@@ -1,9 +1,21 @@
-import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { call } from '../../services/api';
-import { ApiError, type HistoricoModulo, type HistoricoResponse } from '../../types';
+import {
+  ApiError,
+  type HistoricoColumn,
+  type HistoricoModulo,
+  type HistoricoResponse,
+} from '../../types';
 import { formatDateDisplay } from '../../utils/format';
 import { DataTable, type TableColumn } from './DataTable';
+import { FormField, SelectInput, TextInput } from './FormControls';
 import { Modal } from './Modal';
+
+export interface HistoricoSocioOption {
+  id: string;
+  nombres: string;
+}
 
 interface HistoricoModalProps {
   open: boolean;
@@ -12,75 +24,83 @@ interface HistoricoModalProps {
   titulo: string;
   rama?: string;
   unidad?: string;
+  initialIdSocio?: string;
+  showSocioFilter?: boolean;
+  sociosOptions?: HistoricoSocioOption[];
 }
 
-export const HistoricoModal: React.FC<HistoricoModalProps> = ({
-  open,
-  onClose,
-  modulo,
-  titulo,
-  rama = '',
-  unidad = '',
-}) => {
+function normalizeColumn(col: HistoricoColumn): { clave: string; titulo: string } {
+  if (typeof col === 'string') {
+    return { clave: col, titulo: col };
+  }
+  return { clave: col.clave, titulo: col.titulo };
+}
+
+const HistoricoModalBody: React.FC<{
+  modulo: HistoricoModulo;
+  rama: string;
+  unidad: string;
+  initialIdSocio: string;
+  showSocioFilter: boolean;
+  sociosOptions: HistoricoSocioOption[];
+}> = ({ modulo, rama, unidad, initialIdSocio, showSocioFilter, sociosOptions }) => {
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  const [idSocio, setIdSocio] = useState(initialIdSocio);
+  const [reloadTick, setReloadTick] = useState(0);
+
   const [data, setData] = useState<HistoricoResponse | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadHistorico = useCallback(
-    async (isCancelled?: () => boolean) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const filtros: Record<string, string> = {};
-        if (rama) filtros.rama = rama;
-        if (unidad) filtros.unidad = unidad;
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
 
-        const res = await call<HistoricoResponse>('getHistorico', {
-          modulo,
-          filtros,
-        });
-        if (!isCancelled?.()) {
-          setData(res);
-        }
-      } catch (err) {
-        if (!isCancelled?.()) {
+    const filtros: Record<string, string> = {};
+    if (rama) filtros.rama = rama;
+    if (unidad) filtros.unidad = unidad;
+    if (idSocio) filtros.idSocio = idSocio;
+    if (desde) filtros.desde = desde;
+    if (hasta) filtros.hasta = hasta;
+
+    call<HistoricoResponse>('getHistorico', { modulo, filtros })
+      .then((res) => {
+        if (!cancelled) setData(res);
+      })
+      .catch((err) => {
+        if (!cancelled) {
           setError(
             err instanceof ApiError
               ? err.message
               : 'No se pudo cargar el historial de cambios.'
           );
         }
-      } finally {
-        if (!isCancelled?.()) {
-          setLoading(false);
-        }
-      }
-    },
-    [modulo, rama, unidad]
-  );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    void loadHistorico(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [open, loadHistorico]);
+  }, [modulo, rama, unidad, idSocio, desde, hasta, reloadTick]);
 
   const columns = useMemo<TableColumn<Record<string, string | number | null>>[]>(() => {
     if (!data?.columnas) return [];
-    return data.columnas.map((colName) => {
-      const lower = colName.toLowerCase();
+    return data.columnas.map((rawCol) => {
+      const { clave, titulo } = normalizeColumn(rawCol);
+      const lower = `${clave} ${titulo}`.toLowerCase();
       const isDateCol = lower.includes('fecha');
       return {
-        key: colName,
-        header: colName,
+        key: clave,
+        header: titulo,
         tabular: isDateCol || lower.includes('dni') || lower.includes('presentes'),
         accessor: (row) => {
-          const val = row[colName];
+          const val = row[clave];
           if (val === null || val === undefined || val === '') return '—';
-          if (isDateCol && typeof val === 'string') {
+          if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) {
             return formatDateDisplay(val);
           }
           return val;
@@ -89,6 +109,101 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
     });
   }, [data]);
 
+  return (
+    <div className="space-y-4">
+      <div className="bg-[#FAFBF9] border border-[#DCE2DC] rounded-lg p-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <FormField label="Período desde" htmlFor="hist-desde">
+            <TextInput
+              id="hist-desde"
+              type="date"
+              value={desde}
+              onChange={(e) => setDesde(e.target.value)}
+            />
+          </FormField>
+
+          <FormField label="Período hasta" htmlFor="hist-hasta">
+            <TextInput
+              id="hist-hasta"
+              type="date"
+              value={hasta}
+              onChange={(e) => setHasta(e.target.value)}
+            />
+          </FormField>
+
+          {showSocioFilter && (
+            <FormField label="Socio (opcional)" htmlFor="hist-socio">
+              <SelectInput
+                id="hist-socio"
+                value={idSocio}
+                onChange={(e) => setIdSocio(e.target.value)}
+              >
+                <option value="">Todos los socios</option>
+                {sociosOptions.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombres}
+                  </option>
+                ))}
+              </SelectInput>
+            </FormField>
+          )}
+
+          {(desde || hasta || (showSocioFilter && idSocio)) && (
+            <div className="pb-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setDesde('');
+                  setHasta('');
+                  if (showSocioFilter) setIdSocio('');
+                }}
+                className="text-xs font-medium text-[#1B5E3F] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Limpiar filtros de consulta
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {data?.truncado && (
+        <div
+          role="status"
+          className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-lg px-4 py-3 flex items-center gap-2.5 text-sm"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
+          <span>
+            Se muestran los 2000 registros más recientes; acotá el período para ver los demás.
+          </span>
+        </div>
+      )}
+
+      <DataTable
+        data={data?.filas ?? []}
+        columns={columns}
+        getRowKey={(_, idx) => `hist-${idx}`}
+        loading={loading}
+        error={error}
+        onRetry={() => setReloadTick((n) => n + 1)}
+        searchPlaceholder="Buscar en el histórico..."
+        emptyTitle="Sin versiones registradas"
+        emptyDescription="No existen modificaciones históricas para los filtros actuales."
+      />
+    </div>
+  );
+};
+
+export const HistoricoModal: React.FC<HistoricoModalProps> = ({
+  open,
+  onClose,
+  modulo,
+  titulo,
+  rama = '',
+  unidad = '',
+  initialIdSocio = '',
+  showSocioFilter = false,
+  sociosOptions = [],
+}) => {
   return (
     <Modal
       open={open}
@@ -106,17 +221,16 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
         </button>
       }
     >
-      <DataTable
-        data={data?.filas ?? []}
-        columns={columns}
-        getRowKey={(_, idx) => `hist-${idx}`}
-        loading={loading}
-        error={error}
-        onRetry={() => void loadHistorico()}
-        searchPlaceholder="Buscar en el histórico..."
-        emptyTitle="Sin versiones registradas"
-        emptyDescription="No existen modificaciones históricas para los filtros actuales."
-      />
+      {open && (
+        <HistoricoModalBody
+          modulo={modulo}
+          rama={rama}
+          unidad={unidad}
+          initialIdSocio={initialIdSocio}
+          showSocioFilter={showSocioFilter}
+          sociosOptions={sociosOptions}
+        />
+      )}
     </Modal>
   );
 };

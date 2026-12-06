@@ -436,15 +436,22 @@ export const AsistenciasPage: React.FC = () => {
       },
       {
         key: 'asistencias',
-        header: 'Asistencias',
+        header: 'Asistencias (todas las actividades)',
         accessor: (r) => r.asistencias ?? '—',
         align: 'right',
         tabular: true,
       },
       {
         key: 'sabados',
-        header: 'Sábados de Actividad',
+        header: 'Sábados de actividad',
         accessor: (r) => r.sabados ?? '—',
+        align: 'right',
+        tabular: true,
+      },
+      {
+        key: 'presentesSabados',
+        header: 'Presente en sábados',
+        accessor: (r) => r.presentesSabados ?? '—',
         align: 'right',
         tabular: true,
       },
@@ -624,6 +631,11 @@ export const AsistenciasPage: React.FC = () => {
         searchPlaceholder="Buscar por nombre o patrulla..."
         emptyTitle="Sin datos de asistencia"
         emptyDescription="No hay registros para la unidad y período seleccionados."
+        renderBeforeControls={() => (
+          <p className="text-xs text-[#55635A] leading-relaxed">
+            Asistencias cuenta todas las actividades. Sábados de actividad y el % cuentan solo actividades curriculares.
+          </p>
+        )}
       />
 
       {/* Tomar Asistencia / Corregir Fecha Modal */}
@@ -896,8 +908,8 @@ export const AsistenciasPage: React.FC = () => {
         onClose={() => setHistoricoOpen(false)}
         modulo="asistencias"
         titulo="Asistencias"
-        rama={rama}
-        unidad={unidad}
+        rama={todasRamas ? rama : undefined}
+        unidad={canSelectUnidad ? unidad : undefined}
       />
     </div>
   );

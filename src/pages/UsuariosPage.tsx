@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { call } from '../services/api';
 import {
@@ -12,20 +13,40 @@ import {
   ErrorBanner,
   FormField,
   SelectInput,
+  SuccessBanner,
   TextInput,
 } from '../components/ui/FormControls';
 import { Modal } from '../components/ui/Modal';
+
+function isAdminSistemaRole(rol?: string | null, rolNombre?: string | null): boolean {
+  const r = (rol ?? '').trim().toLowerCase();
+  const rn = (rolNombre ?? '').trim().toLowerCase();
+  return (
+    r === 'administrador de sistema' ||
+    r === 'admin_sistema' ||
+    r === 'admin' ||
+    rn === 'administrador de sistema'
+  );
+}
+
+function formatSocioOptionLabel(s: SocioParaSelect): string {
+  const meta = [s.posicion, s.rama].filter(Boolean).join(' · ');
+  return meta ? `${s.nombres} (${meta})` : s.nombres;
+}
 
 export const UsuariosPage: React.FC = () => {
   const { session, lists, refreshSession, t } = useAuth();
   const [users, setUsers] = useState<UsuarioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  // Edit / Approve modal
-  const [editOpen, setEditOpen] = useState(false);
+  // Create / Edit / View modal
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UsuarioItem | null>(null);
   const [sociosOptions, setSociosOptions] = useState<SocioParaSelect[]>([]);
+  const [sociosLoading, setSociosLoading] = useState(false);
+  const [mail, setMail] = useState('');
   const [nickname, setNickname] = useState('');
   const [rol, setRol] = useState('');
   const [idSocio, setIdSocio] = useState('');
@@ -41,6 +62,23 @@ export const UsuariosPage: React.FC = () => {
   const canCambiarRol = Boolean(session?.permisos.usuarios.cambiarRol);
   const canAceptar = Boolean(session?.permisos.usuarios.aceptar);
   const canEliminar = Boolean(session?.permisos.usuarios.eliminar);
+  const isCurrentAdminSistema = isAdminSistemaRole(session?.rol, session?.rolNombre);
+
+  const isOwnRow = useCallback(
+    (user: UsuarioItem | null | undefined): boolean => {
+      if (!user || !session?.mail) return false;
+      return user.mail.trim().toLowerCase() === session.mail.trim().toLowerCase();
+    },
+    [session?.mail]
+  );
+
+  const isRowLockedByAdmin = useCallback(
+    (user: UsuarioItem | null | undefined): boolean => {
+      if (!user) return false;
+      return isAdminSistemaRole(user.rol, user.rolNombre) && !isCurrentAdminSistema;
+    },
+    [isCurrentAdminSistema]
+  );
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -61,42 +99,94 @@ export const UsuariosPage: React.FC = () => {
     void fetchUsers();
   }, [fetchUsers]);
 
+  const loadSociosOptions = useCallback(async (existing?: UsuarioItem) => {
+    setSociosLoading(true);
+    try {
+      const list = await call<SocioParaSelect[]>('getSociosParaUsuario', {});
+      if (
+        existing?.idSocio &&
+        !list.some((s) => s.idSocio === existing.idSocio)
+      ) {
+        setSociosOptions([
+          { idSocio: existing.idSocio, nombres: existing.nombres || existing.idSocio },
+          ...list,
+        ]);
+      } else {
+        setSociosOptions(list);
+      }
+    } catch (err) {
+      if (!existing && err instanceof ApiError) {
+        setSaveError(err.message);
+      }
+    } finally {
+      setSociosLoading(false);
+    }
+  }, []);
+
+  const openNewUser = useCallback(() => {
+    setEditingUser(null);
+    setMail('');
+    setNickname('');
+    setRol('');
+    setIdSocio('');
+    setSociosOptions([]);
+    setFieldErrors({});
+    setSaveError(null);
+    setModalOpen(true);
+    void loadSociosOptions();
+  }, [loadSociosOptions]);
+
   const openEditUser = useCallback(
-    async (user: UsuarioItem) => {
+    (user: UsuarioItem) => {
       setEditingUser(user);
+      setMail(user.mail || '');
       setNickname(user.nickname || '');
       setRol(user.rol || '');
       setIdSocio(user.idSocio || '');
+      setSociosOptions(
+        user.idSocio
+          ? [{ idSocio: user.idSocio, nombres: user.nombres || user.idSocio }]
+          : []
+      );
       setFieldErrors({});
       setSaveError(null);
-      setEditOpen(true);
+      setModalOpen(true);
 
-      if (canCambiarRol || canAceptar) {
-        try {
-          const list = await call<SocioParaSelect[]>('getSociosParaUsuario', {});
-          setSociosOptions(list);
-        } catch {
-          setSociosOptions([]);
-        }
+      const needsSociosList =
+        !isRowLockedByAdmin(user) && canCambiarRol && !isOwnRow(user);
+      if (needsSociosList) {
+        void loadSociosOptions(user);
       }
     },
-    [canCambiarRol, canAceptar]
+    [canCambiarRol, isOwnRow, isRowLockedByAdmin, loadSociosOptions]
   );
+
+  const isCreating = editingUser === null;
+  const isOwnEditing = editingUser ? isOwnRow(editingUser) : false;
+  const isLockedRow = editingUser ? isRowLockedByAdmin(editingUser) : false;
+  const canEditMail = isCreating;
+  const canEditNickname = isCreating || (!isLockedRow && isOwnEditing);
+  const canEditRolSocio = isCreating || (!isLockedRow && canCambiarRol && !isOwnEditing);
+  const canSaveModal = isCreating || canEditNickname || canEditRolSocio;
+
+  const availableRoles = useMemo(() => {
+    const allRoles = lists?.roles ?? [];
+    if (isCurrentAdminSistema) return allRoles;
+    return allRoles.filter((r) => {
+      if (!isAdminSistemaRole(r.id, r.nombre)) return true;
+      // Preserve option label when viewing a read-only Admin row
+      return !isCreating && editingUser?.rol === r.id;
+    });
+  }, [lists?.roles, isCurrentAdminSistema, isCreating, editingUser?.rol]);
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!canSaveModal) return;
     setSaveError(null);
 
-    const isOwn = editingUser.mail === session?.mail;
-    const isPendiente = editingUser.estado === 'pendiente';
-    const canEditRolSocio = canCambiarRol || (isPendiente && canAceptar);
-
     const errs: Record<string, string> = {};
-    if (!nickname.trim()) errs.nickname = 'Ingresá un nickname.';
-    if (isPendiente && canAceptar) {
-      if (!rol) errs.rol = 'Seleccioná un rol para aprobar.';
-      if (!idSocio) errs.idSocio = 'Asigná un socio para aprobar.';
+    if (isCreating && !mail.trim()) {
+      errs.mail = 'Ingresá el correo de Google del usuario.';
     }
     if (Object.keys(errs).length > 0) {
       setFieldErrors(errs);
@@ -105,14 +195,28 @@ export const UsuariosPage: React.FC = () => {
 
     setSaving(true);
     try {
-      await call('saveUsuario', {
-        id: editingUser.id,
-        nickname: nickname.trim(),
-        ...(canEditRolSocio ? { rol, idSocio: idSocio || null } : {}),
-      });
-      setEditOpen(false);
+      if (isCreating) {
+        await call<{ id: string }>('saveUsuario', {
+          id: null,
+          mail: mail.trim(),
+          idSocio: idSocio || null,
+          rol,
+          nickname: nickname.trim(),
+        });
+        setSuccessMessage('Usuario agregado correctamente.');
+      } else if (editingUser) {
+        await call('saveUsuario', {
+          id: editingUser.id,
+          nickname: nickname.trim(),
+          rol,
+          idSocio: idSocio || null,
+        });
+        setSuccessMessage('Usuario actualizado correctamente.');
+      }
+
+      setModalOpen(false);
       await fetchUsers();
-      if (isOwn) {
+      if (isOwnEditing) {
         await refreshSession();
       }
     } catch (err) {
@@ -134,6 +238,7 @@ export const UsuariosPage: React.FC = () => {
     try {
       await call('deleteUsuario', { id: deleteTarget.id });
       setDeleteTarget(null);
+      setSuccessMessage('Usuario eliminado correctamente.');
       await fetchUsers();
     } catch (err) {
       setDeleteError(
@@ -156,7 +261,8 @@ export const UsuariosPage: React.FC = () => {
       {
         key: 'rol',
         header: 'Rol',
-        accessor: (r) => (r.rol ? resolveOptionName(lists?.roles, r.rol) : 'Sin asignar'),
+        accessor: (r) =>
+          r.rolNombre || (r.rol ? resolveOptionName(lists?.roles, r.rol) : 'Sin asignar'),
       },
       {
         key: 'estado',
@@ -188,47 +294,72 @@ export const UsuariosPage: React.FC = () => {
     () => [
       {
         label: 'Aprobar acceso',
-        visible: (r) => r.estado === 'pendiente' && canAceptar,
-        onClick: (r) => void openEditUser(r),
+        visible: (r) =>
+          r.estado === 'pendiente' &&
+          canCambiarRol &&
+          !isOwnRow(r) &&
+          !isRowLockedByAdmin(r),
+        onClick: (r) => openEditUser(r),
       },
       {
         label: 'Editar usuario',
         visible: (r) =>
-          (r.estado !== 'pendiente' || !canAceptar) &&
-          (r.mail === session?.mail || canCambiarRol),
-        onClick: (r) => void openEditUser(r),
+          (r.estado !== 'pendiente' || !canCambiarRol) &&
+          !isRowLockedByAdmin(r) &&
+          (isOwnRow(r) || canCambiarRol),
+        onClick: (r) => openEditUser(r),
+      },
+      {
+        label: 'Ver usuario',
+        visible: (r) => isRowLockedByAdmin(r),
+        onClick: (r) => openEditUser(r),
       },
       {
         label: 'Eliminar usuario',
         danger: true,
-        visible: (r) => canEliminar && r.mail !== session?.mail,
+        visible: (r) => canEliminar && !isOwnRow(r) && !isRowLockedByAdmin(r),
         onClick: (r) => {
           setDeleteError(null);
           setDeleteTarget(r);
         },
       },
     ],
-    [canAceptar, canCambiarRol, canEliminar, session?.mail, openEditUser]
+    [canCambiarRol, canEliminar, isOwnRow, isRowLockedByAdmin, openEditUser]
   );
-
-  const isOwnEditing = editingUser?.mail === session?.mail;
-  const isPendingEditing = editingUser?.estado === 'pendiente';
-  const canEditRolSocio = canCambiarRol || (isPendingEditing && canAceptar);
-  const canEditNickname = isOwnEditing || canEditRolSocio;
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
-          {t('usuarios.titulo')}
-        </h1>
-        <p className="text-sm text-[#55635A]">{t('usuarios.subtitulo')}</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
+            {t('usuarios.titulo')}
+          </h1>
+          <p className="text-sm text-[#55635A]">{t('usuarios.subtitulo')}</p>
+        </div>
+
+        {canAceptar && (
+          <button
+            type="button"
+            onClick={openNewUser}
+            className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Agregar usuario</span>
+          </button>
+        )}
       </div>
+
+      {successMessage && (
+        <SuccessBanner
+          message={successMessage}
+          onDismiss={() => setSuccessMessage(null)}
+        />
+      )}
 
       <DataTable
         data={users}
         columns={columns}
-        getRowKey={(r) => r.id}
+        getRowKey={(r, idx) => r.id || `${r.mail}-${idx}`}
         actions={actions}
         loading={loading}
         error={error}
@@ -238,39 +369,47 @@ export const UsuariosPage: React.FC = () => {
         emptyDescription="No se encontraron usuarios disponibles para tu perfil."
       />
 
-      {/* Edit / Approve Modal */}
+      {/* Create / Edit / View Modal */}
       <Modal
-        open={editOpen}
-        onClose={() => !saving && setEditOpen(false)}
+        open={modalOpen}
+        onClose={() => !saving && setModalOpen(false)}
         title={
-          isPendingEditing && canAceptar
-            ? 'Aprobar solicitud de acceso'
-            : 'Editar usuario'
+          isCreating
+            ? 'Agregar usuario'
+            : !canSaveModal
+              ? 'Detalle de usuario'
+              : editingUser?.estado === 'pendiente' && canEditRolSocio
+                ? 'Aprobar solicitud de acceso'
+                : 'Editar usuario'
         }
-        subtitle={editingUser?.mail}
+        subtitle={!isCreating ? editingUser?.mail : undefined}
         size="md"
         footer={
           <>
             <button
               type="button"
               disabled={saving}
-              onClick={() => setEditOpen(false)}
+              onClick={() => setModalOpen(false)}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
             >
-              Cancelar
+              {canSaveModal ? 'Cancelar' : 'Cerrar'}
             </button>
-            <button
-              type="submit"
-              form="usuario-form"
-              disabled={saving}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
-            >
-              {saving
-                ? 'Guardando...'
-                : isPendingEditing && canAceptar
-                  ? 'Aprobar y guardar'
-                  : 'Guardar cambios'}
-            </button>
+            {canSaveModal && (
+              <button
+                type="submit"
+                form="usuario-form"
+                disabled={saving}
+                className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              >
+                {saving
+                  ? 'Guardando...'
+                  : isCreating
+                    ? 'Agregar usuario'
+                    : editingUser?.estado === 'pendiente' && canEditRolSocio
+                      ? 'Aprobar y guardar'
+                      : 'Guardar cambios'}
+              </button>
+            )}
           </>
         }
       >
@@ -278,10 +417,78 @@ export const UsuariosPage: React.FC = () => {
           {saveError && <ErrorBanner message={saveError} />}
 
           <FormField
+            label="Mail de Google"
+            htmlFor="usr-mail"
+            required={isCreating}
+            error={fieldErrors.mail}
+            helpText={!isCreating ? 'El mail no se puede modificar después de creado.' : undefined}
+          >
+            <TextInput
+              id="usr-mail"
+              type="email"
+              placeholder="usuario@gmail.com"
+              value={mail}
+              onChange={(e) => setMail(e.target.value)}
+              hasError={Boolean(fieldErrors.mail)}
+              disabled={saving || !canEditMail}
+            />
+          </FormField>
+
+          <FormField
+            label="Socio vinculado"
+            htmlFor="usr-socio"
+            error={fieldErrors.idSocio}
+          >
+            <SelectInput
+              id="usr-socio"
+              value={idSocio}
+              onChange={(e) => setIdSocio(e.target.value)}
+              hasError={Boolean(fieldErrors.idSocio)}
+              disabled={saving || !canEditRolSocio || sociosLoading}
+            >
+              <option value="">
+                {sociosLoading ? 'Cargando socios...' : 'Sin asignar'}
+              </option>
+              {sociosOptions.map((s) => (
+                <option key={s.idSocio} value={s.idSocio}>
+                  {formatSocioOptionLabel(s)}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField
+            label="Rol"
+            htmlFor="usr-rol"
+            error={fieldErrors.rol}
+          >
+            <SelectInput
+              id="usr-rol"
+              value={rol}
+              onChange={(e) => setRol(e.target.value)}
+              hasError={Boolean(fieldErrors.rol)}
+              disabled={saving || !canEditRolSocio}
+            >
+              <option value="">Sin asignar</option>
+              {availableRoles.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.nombre}
+                </option>
+              ))}
+            </SelectInput>
+          </FormField>
+
+          <FormField
             label="Nickname"
             htmlFor="usr-nickname"
-            required
             error={fieldErrors.nickname}
+            helpText={
+              isCreating
+                ? 'Opcional.'
+                : !isOwnEditing
+                  ? 'Solo el dueño del usuario puede modificar su nickname.'
+                  : undefined
+            }
           >
             <TextInput
               id="usr-nickname"
@@ -291,54 +498,6 @@ export const UsuariosPage: React.FC = () => {
               disabled={saving || !canEditNickname}
             />
           </FormField>
-
-          {canEditRolSocio && (
-            <>
-              <FormField
-                label="Rol"
-                htmlFor="usr-rol"
-                required={isPendingEditing}
-                error={fieldErrors.rol}
-              >
-                <SelectInput
-                  id="usr-rol"
-                  value={rol}
-                  onChange={(e) => setRol(e.target.value)}
-                  hasError={Boolean(fieldErrors.rol)}
-                  disabled={saving}
-                >
-                  <option value="">Sin asignar</option>
-                  {(lists?.roles ?? []).map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.nombre}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FormField>
-
-              <FormField
-                label="Socio vinculado"
-                htmlFor="usr-socio"
-                required={isPendingEditing}
-                error={fieldErrors.idSocio}
-              >
-                <SelectInput
-                  id="usr-socio"
-                  value={idSocio}
-                  onChange={(e) => setIdSocio(e.target.value)}
-                  hasError={Boolean(fieldErrors.idSocio)}
-                  disabled={saving}
-                >
-                  <option value="">Sin asignar</option>
-                  {sociosOptions.map((s) => (
-                    <option key={s.idSocio} value={s.idSocio}>
-                      {s.nombres}
-                    </option>
-                  ))}
-                </SelectInput>
-              </FormField>
-            </>
-          )}
         </form>
       </Modal>
 

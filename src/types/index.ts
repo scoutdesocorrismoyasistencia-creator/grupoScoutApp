@@ -236,6 +236,7 @@ export interface DatosRamaItem {
   legajo: string;
   asistencias: number | null;
   sabados: number | null;
+  presentesSabados?: number | null;
   porcentaje: number | null;
   editable: boolean;
 }
@@ -294,6 +295,8 @@ export interface ListEspecialidadesResponse {
 export interface SocioParaSelect {
   idSocio: string;
   nombres: string;
+  posicion?: string;
+  rama?: string;
 }
 
 export interface AsistenciaResumenItem {
@@ -303,6 +306,7 @@ export interface AsistenciaResumenItem {
   patrulla: string;
   asistencias: number;
   sabados: number;
+  presentesSabados?: number | null;
   porcentaje: number | null;
 }
 
@@ -358,14 +362,18 @@ export interface UsuarioItem {
   nombres: string;
   nickname: string;
   rol: string;
+  rolNombre?: string;
   estado: EstadoUsuario;
 }
 
 export type HistoricoModulo = 'socios' | 'datosUnidad' | 'especialidades' | 'asistencias';
 
+export type HistoricoColumn = string | { clave: string; titulo: string };
+
 export interface HistoricoResponse {
-  columnas: string[];
+  columnas: HistoricoColumn[];
   filas: Record<string, string | number | null>[];
+  truncado?: boolean;
 }
 
 export type PageId =

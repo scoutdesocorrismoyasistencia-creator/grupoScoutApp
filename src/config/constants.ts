@@ -24,6 +24,11 @@ export const REAL_ACTIONS: readonly string[] = [
   'listActividades',
   'getActividad',
   'saveAsistencia',
+  'listUsuarios',
+  'getSociosParaUsuario',
+  'saveUsuario',
+  'deleteUsuario',
+  'getHistorico',
 ];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

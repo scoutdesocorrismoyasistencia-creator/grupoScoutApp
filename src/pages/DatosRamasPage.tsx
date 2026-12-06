@@ -472,7 +472,7 @@ export const DatosRamasPage: React.FC = () => {
       },
       {
         key: 'asistencias',
-        header: 'Asistencias',
+        header: 'Asistencias (todas las actividades)',
         accessor: (r) => r.asistencias ?? '—',
         align: 'right',
         tabular: true,
@@ -481,6 +481,13 @@ export const DatosRamasPage: React.FC = () => {
         key: 'sabados',
         header: 'Sábados de actividad',
         accessor: (r) => r.sabados ?? '—',
+        align: 'right',
+        tabular: true,
+      },
+      {
+        key: 'presentesSabados',
+        header: 'Presente en sábados',
+        accessor: (r) => r.presentesSabados ?? '—',
         align: 'right',
         tabular: true,
       },
@@ -764,6 +771,11 @@ export const DatosRamasPage: React.FC = () => {
           searchPlaceholder="Buscar por nombre o patrulla..."
           emptyTitle="Sin registros en esta unidad"
           emptyDescription="No hay socios que coincidan con los filtros seleccionados."
+          renderBeforeControls={() => (
+            <p className="text-xs text-[#55635A] leading-relaxed">
+              Asistencias cuenta todas las actividades. Sábados de actividad y el % cuentan solo actividades curriculares.
+            </p>
+          )}
         />
       ) : (
         <DataTable
@@ -1234,8 +1246,8 @@ export const DatosRamasPage: React.FC = () => {
         onClose={() => setHistoricoOpen(false)}
         modulo={activeTab === 'datosUnidad' ? 'datosUnidad' : 'especialidades'}
         titulo={activeTab === 'datosUnidad' ? 'Datos Unidad' : 'Especialidades'}
-        rama={rama}
-        unidad={unidad}
+        rama={todasRamas ? rama : undefined}
+        unidad={canSelectUnidad ? unidad : undefined}
       />
     </div>
   );
