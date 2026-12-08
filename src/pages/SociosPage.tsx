@@ -185,7 +185,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Nuevo Socio</span>
+              <span>Nuevo Socio</span>
             </button>
           )}
         </div>

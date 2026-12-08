@@ -14,6 +14,7 @@ export interface TableColumn<T> {
   key: string;
   header: string;
   accessor: (row: T) => string | number | null | undefined;
+  sortAccessor?: (row: T) => string | number | null | undefined;
   render?: (row: T) => React.ReactNode;
   align?: 'left' | 'right';
   tabular?: boolean;
@@ -47,6 +48,7 @@ interface DataTableProps<T> {
   toolbarExtra?: React.ReactNode;
   renderBeforeControls?: (filteredRows: T[]) => React.ReactNode;
   renderMobileCard?: (row: T, actionMenu: React.ReactNode) => React.ReactNode;
+  initialSort?: { key: string; dir: 'asc' | 'desc' } | null;
 }
 
 export function DataTable<T>({
@@ -65,10 +67,13 @@ export function DataTable<T>({
   toolbarExtra,
   renderBeforeControls,
   renderMobileCard,
+  initialSort = null,
 }: DataTableProps<T>) {
   const [search, setSearch] = useState('');
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
-  const [sortState, setSortState] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
+  const [sortState, setSortState] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(
+    initialSort
+  );
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
   const [showMobileFilters, setShowMobileFilters] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
@@ -138,8 +143,9 @@ export function DataTable<T>({
       if (sortCol) {
         const dir = sortState.dir === 'asc' ? 1 : -1;
         rows = [...rows].sort((a, b) => {
-          const va = sortCol.accessor(a);
-          const vb = sortCol.accessor(b);
+          const getVal = sortCol.sortAccessor ?? sortCol.accessor;
+          const va = getVal(a);
+          const vb = getVal(b);
           if (va === vb) return 0;
           if (va === null || va === undefined || va === '') return 1;
           if (vb === null || vb === undefined || vb === '') return -1;

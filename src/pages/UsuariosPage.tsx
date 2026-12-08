@@ -99,23 +99,14 @@ export const UsuariosPage: React.FC = () => {
     void fetchUsers();
   }, [fetchUsers]);
 
-  const loadSociosOptions = useCallback(async (existing?: UsuarioItem) => {
+  const loadSociosOptions = useCallback(async () => {
     setSociosLoading(true);
     try {
       const list = await call<SocioParaSelect[]>('getSociosParaUsuario', {});
-      if (
-        existing?.idSocio &&
-        !list.some((s) => s.idSocio === existing.idSocio)
-      ) {
-        setSociosOptions([
-          { idSocio: existing.idSocio, nombres: existing.nombres || existing.idSocio },
-          ...list,
-        ]);
-      } else {
-        setSociosOptions(list);
-      }
+      setSociosOptions(list);
     } catch (err) {
-      if (!existing && err instanceof ApiError) {
+      setSociosOptions([]);
+      if (err instanceof ApiError) {
         setSaveError(err.message);
       }
     } finally {
@@ -143,11 +134,7 @@ export const UsuariosPage: React.FC = () => {
       setNickname(user.nickname || '');
       setRol(user.rol || '');
       setIdSocio(user.idSocio || '');
-      setSociosOptions(
-        user.idSocio
-          ? [{ idSocio: user.idSocio, nombres: user.nombres || user.idSocio }]
-          : []
-      );
+      setSociosOptions([]);
       setFieldErrors({});
       setSaveError(null);
       setModalOpen(true);
@@ -155,7 +142,7 @@ export const UsuariosPage: React.FC = () => {
       const needsSociosList =
         !isRowLockedByAdmin(user) && canCambiarRol && !isOwnRow(user);
       if (needsSociosList) {
-        void loadSociosOptions(user);
+        void loadSociosOptions();
       }
     },
     [canCambiarRol, isOwnRow, isRowLockedByAdmin, loadSociosOptions]
@@ -344,7 +331,7 @@ export const UsuariosPage: React.FC = () => {
             className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Agregar usuario</span>
+            <span>Agregar usuario</span>
           </button>
         )}
       </div>
@@ -439,22 +426,35 @@ export const UsuariosPage: React.FC = () => {
             htmlFor="usr-socio"
             error={fieldErrors.idSocio}
           >
-            <SelectInput
-              id="usr-socio"
-              value={idSocio}
-              onChange={(e) => setIdSocio(e.target.value)}
-              hasError={Boolean(fieldErrors.idSocio)}
-              disabled={saving || !canEditRolSocio || sociosLoading}
-            >
-              <option value="">
-                {sociosLoading ? 'Cargando socios...' : 'Sin asignar'}
-              </option>
-              {sociosOptions.map((s) => (
-                <option key={s.idSocio} value={s.idSocio}>
-                  {formatSocioOptionLabel(s)}
+            {canEditRolSocio ? (
+              <SelectInput
+                id="usr-socio"
+                value={idSocio}
+                onChange={(e) => setIdSocio(e.target.value)}
+                hasError={Boolean(fieldErrors.idSocio)}
+                disabled={saving || sociosLoading}
+              >
+                <option value="">
+                  {sociosLoading
+                    ? 'Cargando socios...'
+                    : sociosOptions.length === 0
+                      ? 'No hay socios con posición Dirigente'
+                      : 'Sin asignar'}
                 </option>
-              ))}
-            </SelectInput>
+                {sociosOptions.map((s) => (
+                  <option key={s.idSocio} value={s.idSocio}>
+                    {formatSocioOptionLabel(s)}
+                  </option>
+                ))}
+              </SelectInput>
+            ) : (
+              <TextInput
+                id="usr-socio"
+                value={editingUser?.nombres || 'Sin asignar'}
+                hasError={Boolean(fieldErrors.idSocio)}
+                disabled
+              />
+            )}
           </FormField>
 
           <FormField

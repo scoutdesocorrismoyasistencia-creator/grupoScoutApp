@@ -471,9 +471,9 @@ export const DatosRamasPage: React.FC = () => {
           ),
       },
       {
-        key: 'asistencias',
-        header: 'Asistencias (todas las actividades)',
-        accessor: (r) => r.asistencias ?? '—',
+        key: 'especialidades',
+        header: 'Especialidades',
+        accessor: (r) => (r.rol === 'Dirigente' ? '—' : (r.especialidades ?? 0)),
         align: 'right',
         tabular: true,
       },
@@ -604,7 +604,7 @@ export const DatosRamasPage: React.FC = () => {
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Otorgar Especialidad</span>
+              <span>Otorgar Especialidad</span>
             </button>
           )}
         </div>
@@ -773,7 +773,7 @@ export const DatosRamasPage: React.FC = () => {
           emptyDescription="No hay socios que coincidan con los filtros seleccionados."
           renderBeforeControls={() => (
             <p className="text-xs text-[#55635A] leading-relaxed">
-              Asistencias cuenta todas las actividades. Sábados de actividad y el % cuentan solo actividades curriculares.
+              Sábados de actividad y el % cuentan solo actividades curriculares.
             </p>
           )}
         />

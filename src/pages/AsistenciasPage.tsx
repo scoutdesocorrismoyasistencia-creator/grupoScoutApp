@@ -19,7 +19,7 @@ import {
   resolveUnidadFilterName,
   todayISO,
 } from '../utils/format';
-import { DataTable, type TableColumn } from '../components/ui/DataTable';
+import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
 import {
   ErrorBanner,
   FormField,
@@ -31,6 +31,7 @@ import {
 import { HistoricoModal } from '../components/ui/HistoricoModal';
 import { Modal } from '../components/ui/Modal';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
+import { AsistenciasSocioModal } from '../components/AsistenciasSocioModal';
 
 interface AttendanceEditRow {
   idSocio: string;
@@ -88,6 +89,10 @@ export const AsistenciasPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
 
   const [historicoOpen, setHistoricoOpen] = useState(false);
+  const [detailSocio, setDetailSocio] = useState<{
+    idSocio: string;
+    nombres: string;
+  } | null>(null);
 
   const filterUnidades = useMemo(() => {
     if (!lists) return [];
@@ -466,6 +471,16 @@ export const AsistenciasPage: React.FC = () => {
     [lists]
   );
 
+  const rowActions: RowAction<AsistenciaResumenItem>[] = useMemo(
+    () => [
+      {
+        label: 'Ver detalle de asistencias',
+        onClick: (row) => setDetailSocio({ idSocio: row.idSocio, nombres: row.nombres }),
+      },
+    ],
+    []
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -504,7 +519,7 @@ export const AsistenciasPage: React.FC = () => {
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>+ Tomar Asistencia</span>
+              <span>Tomar Asistencia</span>
             </button>
           )}
         </div>
@@ -625,6 +640,7 @@ export const AsistenciasPage: React.FC = () => {
         data={data?.items ?? []}
         columns={columns}
         getRowKey={(r, idx) => r.idSocio || `${idx}`}
+        actions={rowActions}
         loading={loading}
         error={error}
         onRetry={() => void fetchAsistencias()}
@@ -910,6 +926,14 @@ export const AsistenciasPage: React.FC = () => {
         titulo="Asistencias"
         rama={todasRamas ? rama : undefined}
         unidad={canSelectUnidad ? unidad : undefined}
+      />
+
+      <AsistenciasSocioModal
+        open={Boolean(detailSocio)}
+        onClose={() => setDetailSocio(null)}
+        idSocio={detailSocio?.idSocio ?? ''}
+        socioNombre={detailSocio?.nombres ?? ''}
+        rama={rama}
       />
     </div>
   );

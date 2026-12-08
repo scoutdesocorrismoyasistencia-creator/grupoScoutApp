@@ -234,6 +234,7 @@ export interface DatosRamaItem {
   lealtad: string;
   investidura: string;
   legajo: string;
+  especialidades?: number | null;
   asistencias: number | null;
   sabados: number | null;
   presentesSabados?: number | null;
@@ -353,6 +354,34 @@ export interface ActividadDetailResponse {
   detalle: string;
   estado: string;
   items: ActividadAsistenciaRow[];
+}
+
+export interface AsistenciaSocioActividadItem {
+  idActividad: string;
+  fecha: string;
+  tipo: string;
+  detalle: string;
+  unidad: string;
+  estado: string;
+}
+
+export interface AsistenciasSocioResponse {
+  socio: {
+    idSocio: string;
+    nombres: string;
+    rama: string;
+    unidad: string;
+  };
+  desde: string;
+  hasta: string;
+  resumen: {
+    presentes: number;
+    justificados: number;
+    ausentes: number;
+    sinRegistro: number;
+    total: number;
+  };
+  items: AsistenciaSocioActividadItem[];
 }
 
 export interface UsuarioItem {
