@@ -1,7 +1,7 @@
 export const DEFAULT_TEXTS: Record<string, string> = {
-  'app.titulo': 'Grupo Scout',
+  'app.titulo': 'Grupo Scout N°\u00A015',
   'app.subtitulo': 'Gestión de Grupo',
-  'login.titulo': 'Ingreso al sistema del Grupo Scout',
+  'login.titulo': 'Ingreso al sistema del Grupo Scout N°\u00A015',
   'login.descripcion': 'Accedé con tu cuenta de Google autorizada para consultar y gestionar información del grupo.',
   'login.boton': 'Ingresar con Google',
   'estado.pendiente.titulo': 'Tu acceso está pendiente de aprobación',
@@ -36,7 +36,14 @@ export function resolveText(
   fallback?: string
 ): string {
   if (configTextos && configTextos[key]) {
-    return configTextos[key];
+    const val = configTextos[key];
+    if (key === 'app.titulo' && val.trim() === 'Grupo Scout') {
+      return 'Grupo Scout N°\u00A015';
+    }
+    if (key === 'login.titulo' && val.trim() === 'Ingreso al sistema del Grupo Scout') {
+      return 'Ingreso al sistema del Grupo Scout N°\u00A015';
+    }
+    return val;
   }
   if (DEFAULT_TEXTS[key]) {
     return DEFAULT_TEXTS[key];

@@ -1216,7 +1216,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
     case 'getConfig': {
       const cfg: ConfigResponse = {
         textos: {
-          'app.titulo': 'Grupo Scout',
+          'app.titulo': 'Grupo Scout N°\u00A015',
           'app.subtitulo': 'Gestión de Grupo',
         },
       };

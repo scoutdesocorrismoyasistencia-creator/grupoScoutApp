@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   CalendarCheck,
-  Compass,
   Contact,
   Home,
   Layers,
@@ -67,14 +66,18 @@ export const Layout: React.FC<LayoutProps> = ({
     <div className="min-h-screen bg-[#F6F7F5] flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:flex-col md:w-60 lg:w-64 md:fixed md:inset-y-0 bg-white border-r border-[#DCE2DC] z-20">
-        <div className="px-5 py-5 border-b border-[#E6EAE6]">
-          <div className="flex items-center gap-2.5 text-[#1B5E3F]">
-            <Compass className="w-5 h-5 shrink-0" />
-            <span className="text-base font-bold tracking-tight text-[#18201B] whitespace-nowrap">
+        <div className="px-5 py-4 border-b border-[#E6EAE6]">
+          <div className="flex items-center gap-3">
+            <img
+              src="logo-grupo.png"
+              alt={'Escudo del Grupo Scout N°\u00A015'}
+              className="h-11 w-auto object-contain shrink-0"
+            />
+            <span className="text-base font-bold tracking-tight text-[#18201B] leading-snug">
               {t('app.titulo')}
             </span>
           </div>
-          <p className="text-xs text-[#5B6860] mt-1 truncate">
+          <p className="text-xs text-[#5B6860] mt-1.5 truncate">
             {session.nickname || session.nombres} · {session.rolNombre}
           </p>
         </div>
@@ -114,10 +117,14 @@ export const Layout: React.FC<LayoutProps> = ({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="md:hidden sticky top-0 z-20 bg-white border-b border-[#DCE2DC] px-4 h-12 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-[#1B5E3F] min-w-0">
-          <Compass className="w-4 h-4 shrink-0" />
-          <span className="text-sm font-bold text-[#18201B] truncate">
+      <header className="md:hidden sticky top-0 z-20 bg-white border-b border-[#DCE2DC] px-4 py-1.5 min-h-14 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="logo-grupo.png"
+            alt={'Escudo del Grupo Scout N°\u00A015'}
+            className="h-11 w-auto object-contain shrink-0"
+          />
+          <span className="text-sm font-bold text-[#18201B] leading-tight">
             {t('app.titulo')}
           </span>
         </div>

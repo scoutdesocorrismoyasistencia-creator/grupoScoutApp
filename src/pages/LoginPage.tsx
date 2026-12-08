@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Compass, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { GOOGLE_CLIENT_ID } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
 import { ErrorBanner } from '../components/ui/FormControls';
@@ -45,19 +45,25 @@ export const LoginPage: React.FC = () => {
   return (
     <main className="min-h-screen bg-[#F6F7F5] flex items-center justify-center px-4 py-10">
       <div className="w-full max-w-md bg-white border border-[#DCE2DC] rounded-xl p-6 sm:p-8 space-y-6">
-        <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-[#1B5E3F]">
-            <Compass className="w-5 h-5" />
-            <span className="text-sm font-semibold tracking-tight">
+        <div className="space-y-4">
+          <div className="flex flex-col items-center text-center gap-2.5">
+            <img
+              src="logo-grupo.png"
+              alt={'Escudo del Grupo Scout N°\u00A015'}
+              className="h-28 w-auto object-contain"
+            />
+            <span className="text-sm font-semibold tracking-tight text-[#1B5E3F]">
               {t('app.titulo')}
             </span>
           </div>
-          <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
-            {t('login.titulo')}
-          </h1>
-          <p className="text-sm text-[#55635A] leading-relaxed">
-            {t('login.descripcion')}
-          </p>
+          <div className="space-y-2 text-center sm:text-left">
+            <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
+              {t('login.titulo')}
+            </h1>
+            <p className="text-sm text-[#55635A] leading-relaxed">
+              {t('login.descripcion')}
+            </p>
+          </div>
         </div>
 
         {authError && <ErrorBanner message={authError} />}
