@@ -62,17 +62,21 @@ export const SociosPage: React.FC<SociosPageProps> = ({
 
   const statItems: StatItem[] = useMemo(
     () => [
-      { label: 'Total socios (activos)', value: data?.totales.socios ?? '—', emphasis: true },
-      { label: 'Asegurados', value: data?.totales.asegurados ?? '—' },
+      {
+        label: t('socios.cartel.totalSocios'),
+        value: data?.totales.socios ?? '—',
+        emphasis: true,
+      },
+      { label: t('socios.cartel.asegurados'), value: data?.totales.asegurados ?? '—' },
     ],
-    [data]
+    [data, t]
   );
 
   const columns: TableColumn<SocioSummary>[] = useMemo(
     () => [
       {
         key: 'activo',
-        header: 'Activo',
+        header: t('socios.columna.activo'),
         accessor: (r) => r.activo,
         render: (r) => (
           <span className={r.activo === 'Sí' ? 'text-[#1B5E3F] font-medium' : 'text-[#66736A]'}>
@@ -82,40 +86,40 @@ export const SociosPage: React.FC<SociosPageProps> = ({
       },
       {
         key: 'nombres',
-        header: 'Nombres y Apellidos',
+        header: t('socios.columna.nombres'),
         accessor: (r) => r.nombres,
       },
       {
         key: 'dni',
-        header: 'DNI',
+        header: t('socios.columna.dni'),
         accessor: (r) => r.dni,
         tabular: true,
       },
       {
         key: 'rama',
-        header: 'Rama',
+        header: t('socios.columna.rama'),
         accessor: (r) => r.rama,
       },
       {
         key: 'unidad',
-        header: 'Unidad',
+        header: t('socios.columna.unidad'),
         accessor: (r) => resolveOptionName(lists?.unidades, r.unidad),
       },
       {
         key: 'edad',
-        header: 'Edad',
+        header: t('socios.columna.edad'),
         accessor: (r) => r.edad,
         align: 'right',
         tabular: true,
       },
       {
         key: 'posicion',
-        header: 'Posición',
+        header: t('socios.columna.posicion'),
         accessor: (r) => r.posicion,
       },
       {
         key: 'seguro',
-        header: 'Seguro',
+        header: t('socios.columna.seguro'),
         accessor: (r) => r.seguro,
         render: (r) => (
           <span className={r.seguro === 'Sí' ? 'text-[#18201B]' : 'text-[#B91C1C] font-medium'}>
@@ -124,7 +128,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         ),
       },
     ],
-    [lists]
+    [lists, t]
   );
 
   const canVerHistorico = session?.permisos.historico?.socios !== false;
@@ -132,11 +136,11 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   const rowActions: RowAction<SocioSummary>[] = useMemo(
     () => [
       {
-        label: 'Ver ficha',
+        label: t('socios.accion.verFicha'),
         onClick: (row) => void openDetail(row.id),
       },
       {
-        label: 'Ver histórico',
+        label: t('socios.accion.verHistorico'),
         visible: () => canVerHistorico,
         onClick: (row) => {
           setHistoricoSocioId(row.id);
@@ -145,7 +149,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         },
       },
     ],
-    [openDetail, canVerHistorico]
+    [openDetail, canVerHistorico, t]
   );
 
   const historicoSociosOptions = useMemo(
@@ -175,7 +179,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
               className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <History className="w-4 h-4 text-[#55635A]" />
-              <span>Ver Histórico</span>
+              <span>{t('historico.boton.ver')}</span>
             </button>
           )}
           {session?.permisos.socios.crear && (
@@ -185,7 +189,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Nuevo Socio</span>
+              <span>{t('socios.boton.nuevo')}</span>
             </button>
           )}
         </div>
@@ -205,9 +209,9 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         loading={loading}
         error={error}
         onRetry={() => void fetchSocios()}
-        searchPlaceholder="Buscar por nombre o DNI..."
-        emptyTitle="No hay socios cargados"
-        emptyDescription="Cuando se registren socios en el grupo aparecerán en este listado."
+        searchPlaceholder={t('socios.buscar')}
+        emptyTitle={t('socios.vacio.titulo')}
+        emptyDescription={t('socios.vacio.desc')}
       />
 
       {modals}
@@ -216,7 +220,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         open={historicoOpen}
         onClose={() => setHistoricoOpen(false)}
         modulo="socios"
-        titulo="Socios"
+        titulo={t('socios.historicoTitulo')}
         initialIdSocio={historicoSocioId}
         showSocioFilter={historicoFromMenu}
         sociosOptions={historicoSociosOptions}

@@ -50,56 +50,63 @@ export const InicioPage: React.FC<InicioPageProps> = ({
 
   const statItems: StatItem[] = useMemo(
     () => [
-      { label: 'Total socios', value: data?.totales.socios ?? '—', emphasis: true },
-      { label: 'Beneficiarios', value: data?.totales.beneficiarios ?? '—' },
-      { label: 'Dirigentes', value: data?.totales.dirigentes ?? '—' },
-      { label: 'Ayudantes', value: data?.totales.ayudantes ?? '—' },
-      { label: 'Altas recientes (30 días)', value: data?.totales.altasRecientes ?? '—' },
+      {
+        label: t('inicio.cartel.totalSocios'),
+        value: data?.totales.socios ?? '—',
+        emphasis: true,
+      },
+      { label: t('inicio.cartel.beneficiarios'), value: data?.totales.beneficiarios ?? '—' },
+      { label: t('inicio.cartel.dirigentes'), value: data?.totales.dirigentes ?? '—' },
+      { label: t('inicio.cartel.ayudantes'), value: data?.totales.ayudantes ?? '—' },
+      {
+        label: t('inicio.cartel.altasRecientes'),
+        value: data?.totales.altasRecientes ?? '—',
+      },
     ],
-    [data]
+    [data, t]
   );
 
   const altasColumns: TableColumn<AltaRecienteItem>[] = useMemo(
     () => [
       {
         key: 'nombres',
-        header: 'Nombres y Apellidos',
+        header: t('inicio.columna.nombres'),
         accessor: (r) => r.nombres,
       },
       {
         key: 'posicion',
-        header: 'Posición',
+        header: t('inicio.columna.posicion'),
         accessor: (r) => r.posicion,
       },
       {
         key: 'rama',
-        header: 'Rama',
+        header: t('inicio.columna.rama'),
         accessor: (r) => r.rama,
       },
       {
         key: 'fechaAlta',
-        header: 'Fecha de alta',
+        header: t('inicio.columna.fechaAlta'),
         accessor: (r) => formatDateDisplay(r.fechaAlta),
         tabular: true,
       },
     ],
-    []
+    [t]
   );
 
   const sinCompletarColumns: TableColumn<RegistroSinCompletarItem>[] = useMemo(
     () => [
       {
         key: 'nombres',
-        header: 'Nombres y Apellidos',
+        header: t('inicio.columna.nombres'),
         accessor: (r) => r.nombres,
       },
       {
         key: 'motivo',
-        header: 'Motivo pendiente',
+        header: t('inicio.columna.motivo'),
         accessor: (r) => r.motivo,
       },
     ],
-    []
+    [t]
   );
 
   const canVerSocios = Boolean(session?.permisos.socios.ver);
@@ -109,12 +116,12 @@ export const InicioPage: React.FC<InicioPageProps> = ({
       canVerSocios && onNavigateToSocio
         ? [
             {
-              label: 'Ver ficha del socio',
+              label: t('inicio.accion.verFicha'),
               onClick: (row) => onNavigateToSocio(row.idSocio),
             },
           ]
         : [],
-    [canVerSocios, onNavigateToSocio]
+    [canVerSocios, onNavigateToSocio, t]
   );
 
   const sinCompletarActions: RowAction<RegistroSinCompletarItem>[] = useMemo(
@@ -122,19 +129,21 @@ export const InicioPage: React.FC<InicioPageProps> = ({
       canVerSocios && onNavigateToSocio
         ? [
             {
-              label: 'Completar en Socios',
+              label: t('inicio.accion.completar'),
               onClick: (row) => onNavigateToSocio(row.idSocio),
             },
           ]
         : [],
-    [canVerSocios, onNavigateToSocio]
+    [canVerSocios, onNavigateToSocio, t]
   );
 
   return (
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
-          {t('inicio.bienvenida')} {session?.nickname || session?.nombres}
+          {t('inicio.bienvenida', {
+            nickname: session?.nickname || session?.nombres || '',
+          })}
         </h1>
         <p className="text-sm text-[#55635A]">{t('inicio.subtitulo')}</p>
       </div>
@@ -146,7 +155,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
       <section className="space-y-4">
         <div
           role="tablist"
-          aria-label="Seguimiento de registros"
+          aria-label={t('inicio.tab.ariaSeguimiento')}
           className="inline-flex p-1 bg-[#EAEFEA] rounded-lg border border-[#DCE2DC]"
         >
           <button
@@ -160,7 +169,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
                 : 'text-[#55635A] hover:text-[#18201B]'
             }`}
           >
-            Altas recientes
+            {t('inicio.tab.altasRecientes')}
           </button>
           <button
             type="button"
@@ -173,7 +182,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
                 : 'text-[#55635A] hover:text-[#18201B]'
             }`}
           >
-            Registros sin completar
+            {t('inicio.tab.sinCompletar')}
           </button>
         </div>
 
@@ -184,9 +193,9 @@ export const InicioPage: React.FC<InicioPageProps> = ({
             getRowKey={(r, idx) => `${r.idSocio}-${idx}`}
             actions={altasActions}
             loading={loading}
-            searchPlaceholder="Buscar en altas recientes..."
-            emptyTitle="No hay altas recientes"
-            emptyDescription="No se registraron ingresos en los últimos 30 días."
+            searchPlaceholder={t('inicio.buscar.altas')}
+            emptyTitle={t('inicio.vacio.altasTitulo')}
+            emptyDescription={t('inicio.vacio.altasDesc')}
           />
         ) : (
           <DataTable
@@ -195,9 +204,9 @@ export const InicioPage: React.FC<InicioPageProps> = ({
             getRowKey={(r, idx) => `${r.idSocio}-${idx}`}
             actions={sinCompletarActions}
             loading={loading}
-            searchPlaceholder="Buscar en registros sin completar..."
-            emptyTitle="Todos los registros están completos"
-            emptyDescription="No hay fichas con datos faltantes en el padrón actual."
+            searchPlaceholder={t('inicio.buscar.sinCompletar')}
+            emptyTitle={t('inicio.vacio.sinCompletarTitulo')}
+            emptyDescription={t('inicio.vacio.sinCompletarDesc')}
           />
         )}
       </section>

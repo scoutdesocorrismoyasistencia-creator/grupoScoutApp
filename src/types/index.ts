@@ -39,6 +39,7 @@ export interface SessionPermisos {
   asistencias: { ver: boolean; tomar: boolean; corregir: boolean; cualquierRama: boolean };
   usuarios: { verTodos: boolean; cambiarRol: boolean; aceptar: boolean; eliminar: boolean };
   historico: { socios: boolean };
+  configuracion: { ver: boolean; editar: boolean };
 }
 
 export interface Session {
@@ -411,7 +412,50 @@ export type PageId =
   | 'familias'
   | 'datosRamas'
   | 'asistencias'
-  | 'usuarios';
+  | 'usuarios'
+  | 'configuracion';
+
+export type TextCatalogPagina =
+  | 'Menú'
+  | 'Inicio'
+  | 'Socios'
+  | 'Datos Familiares'
+  | 'Datos Ramas'
+  | 'Asistencias'
+  | 'Usuarios'
+  | 'Histórico'
+  | 'Mensajes generales';
+
+export interface TextCatalogEntry {
+  clave: string;
+  textoOriginal: string;
+  pagina: TextCatalogPagina;
+  descripcion: string;
+  variables: readonly string[];
+  editable: boolean;
+}
+
+export interface SaveConfigTextosCambio {
+  clave: string;
+  texto: string;
+}
+
+export interface SaveConfigTextosResponse {
+  guardados: number;
+}
+
+export interface ConfigRegistroFila {
+  fecha: string;
+  usuario: string;
+  que: string;
+  anterior: string;
+  nuevo: string;
+}
+
+export interface ListConfigRegistroResponse {
+  filas: ConfigRegistroFila[];
+  total: number;
+}
 
 export type MockPersonaKey =
   | 'jefe_grupo'

@@ -394,7 +394,7 @@ export const AsistenciasPage: React.FC = () => {
 
       await call<{ idActividad: string }>('saveAsistencia', payload);
       setModalOpen(false);
-      setSuccessMessage('Asistencia guardada correctamente.');
+      setSuccessMessage(t('asistencias.exito.guardada'));
 
       const reloadTasks: Promise<unknown>[] = [fetchAsistencias()];
       if (session?.permisos.datosUnidad.ver) {
@@ -420,65 +420,73 @@ export const AsistenciasPage: React.FC = () => {
 
   const statItems: StatItem[] = useMemo(
     () => [
-      { label: 'Rama', value: data?.carteles.rama || rama || '—', emphasis: true },
       {
-        label: 'Unidad',
+        label: t('mensajesGenerales.filtro.rama'),
+        value: data?.carteles.rama || rama || '—',
+        emphasis: true,
+      },
+      {
+        label: t('mensajesGenerales.filtro.unidad'),
         value: resolveUnidadFilterName(lists, data?.carteles.unidad ?? unidad),
       },
-      { label: 'Socios', value: data?.carteles.socios ?? '—' },
+      { label: t('asistencias.cartel.socios'), value: data?.carteles.socios ?? '—' },
     ],
-    [data, rama, unidad, lists]
+    [data, rama, unidad, lists, t]
   );
 
   const columns: TableColumn<AsistenciaResumenItem>[] = useMemo(
     () => [
-      { key: 'nombres', header: 'Nombres y Apellidos', accessor: (r) => r.nombres },
-      { key: 'rol', header: 'Rol', accessor: (r) => r.rol || '—' },
+      {
+        key: 'nombres',
+        header: t('asistencias.col.nombres'),
+        accessor: (r) => r.nombres,
+      },
+      { key: 'rol', header: t('asistencias.col.rol'), accessor: (r) => r.rol || '—' },
       {
         key: 'patrulla',
-        header: 'Patrulla',
+        header: t('asistencias.col.patrulla'),
         accessor: (r) => resolveOptionName(lists?.patrullas, r.patrulla),
       },
       {
         key: 'asistencias',
-        header: 'Asistencias (todas las actividades)',
+        header: t('asistencias.col.todas'),
         accessor: (r) => r.asistencias ?? '—',
         align: 'right',
         tabular: true,
       },
       {
         key: 'sabados',
-        header: 'Sábados de actividad',
+        header: t('asistencias.col.sabados'),
         accessor: (r) => r.sabados ?? '—',
         align: 'right',
         tabular: true,
       },
       {
         key: 'presentesSabados',
-        header: 'Presente en sábados',
+        header: t('asistencias.col.presentesSabados'),
         accessor: (r) => r.presentesSabados ?? '—',
         align: 'right',
         tabular: true,
       },
       {
         key: 'porcentaje',
-        header: '% Asistencia',
+        header: t('asistencias.col.porcentaje'),
         accessor: (r) => formatPercentage(r.porcentaje),
         align: 'right',
         tabular: true,
       },
     ],
-    [lists]
+    [lists, t]
   );
 
   const rowActions: RowAction<AsistenciaResumenItem>[] = useMemo(
     () => [
       {
-        label: 'Ver detalle de asistencias',
+        label: t('asistencias.accion.verDetalle'),
         onClick: (row) => setDetailSocio({ idSocio: row.idSocio, nombres: row.nombres }),
       },
     ],
-    []
+    [t]
   );
 
   return (
@@ -498,7 +506,7 @@ export const AsistenciasPage: React.FC = () => {
             className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
             <History className="w-4 h-4 text-[#55635A]" />
-            <span>Ver Histórico</span>
+            <span>{t('historico.boton.ver')}</span>
           </button>
 
           {session?.permisos.asistencias.corregir && (
@@ -508,7 +516,7 @@ export const AsistenciasPage: React.FC = () => {
               className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Calendar className="w-4 h-4 text-[#55635A]" />
-              <span>Corregir Fecha</span>
+              <span>{t('asistencias.boton.corregir')}</span>
             </button>
           )}
 
@@ -519,7 +527,7 @@ export const AsistenciasPage: React.FC = () => {
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Tomar Asistencia</span>
+              <span>{t('asistencias.boton.tomar')}</span>
             </button>
           )}
         </div>
@@ -535,7 +543,11 @@ export const AsistenciasPage: React.FC = () => {
       {/* Filters */}
       <div className="bg-white border border-[#DCE2DC] rounded-lg p-4 space-y-2">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-start">
-          <FormField label="Rama" htmlFor="asist-rama" error={filterErrors.rama}>
+          <FormField
+            label={t('mensajesGenerales.filtro.rama')}
+            htmlFor="asist-rama"
+            error={filterErrors.rama}
+          >
             <SelectInput
               id="asist-rama"
               value={rama}
@@ -551,7 +563,11 @@ export const AsistenciasPage: React.FC = () => {
             </SelectInput>
           </FormField>
 
-          <FormField label="Unidad" htmlFor="asist-unidad" error={filterErrors.unidad}>
+          <FormField
+            label={t('mensajesGenerales.filtro.unidad')}
+            htmlFor="asist-unidad"
+            error={filterErrors.unidad}
+          >
             <SelectInput
               id="asist-unidad"
               value={unidad}
@@ -564,7 +580,7 @@ export const AsistenciasPage: React.FC = () => {
             >
               {canSelectUnidad ? (
                 <>
-                  <option value="">Todas</option>
+                  <option value="">{t('mensajesGenerales.filtro.todas')}</option>
                   {filterUnidades.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.nombre}
@@ -579,7 +595,7 @@ export const AsistenciasPage: React.FC = () => {
             </SelectInput>
           </FormField>
 
-          <FormField label="Período desde" htmlFor="asist-desde">
+          <FormField label={t('mensajesGenerales.filtro.desde')} htmlFor="asist-desde">
             <TextInput
               id="asist-desde"
               type="date"
@@ -592,7 +608,7 @@ export const AsistenciasPage: React.FC = () => {
             />
           </FormField>
 
-          <FormField label="Período hasta" htmlFor="asist-hasta">
+          <FormField label={t('mensajesGenerales.filtro.hasta')} htmlFor="asist-hasta">
             <TextInput
               id="asist-hasta"
               type="date"
@@ -610,7 +626,7 @@ export const AsistenciasPage: React.FC = () => {
               id="asist-activos"
               checked={activos}
               onChange={setActivos}
-              label="Activos"
+              label={t('mensajesGenerales.filtro.activos')}
             />
             {(desde || hasta) && (
               <button
@@ -622,7 +638,7 @@ export const AsistenciasPage: React.FC = () => {
                 }}
                 className="text-xs font-medium text-[#1B5E3F] hover:underline whitespace-nowrap cursor-pointer"
               >
-                Año en curso
+                {t('asistencias.filtro.anioCurso')}
               </button>
             )}
           </div>
@@ -644,12 +660,12 @@ export const AsistenciasPage: React.FC = () => {
         loading={loading}
         error={error}
         onRetry={() => void fetchAsistencias()}
-        searchPlaceholder="Buscar por nombre o patrulla..."
-        emptyTitle="Sin datos de asistencia"
-        emptyDescription="No hay registros para la unidad y período seleccionados."
+        searchPlaceholder={t('asistencias.buscar')}
+        emptyTitle={t('asistencias.vacio.titulo')}
+        emptyDescription={t('asistencias.vacio.desc')}
         renderBeforeControls={() => (
           <p className="text-xs text-[#55635A] leading-relaxed">
-            Asistencias cuenta todas las actividades. Sábados de actividad y el % cuentan solo actividades curriculares.
+            {t('asistencias.ayudaTabla')}
           </p>
         )}
       />
@@ -658,11 +674,15 @@ export const AsistenciasPage: React.FC = () => {
       <Modal
         open={modalOpen}
         onClose={() => !saving && setModalOpen(false)}
-        title={modo === 'nuevo' ? 'Tomar Asistencia' : 'Corregir Fecha'}
+        title={
+          modo === 'nuevo'
+            ? t('asistencias.boton.tomar')
+            : t('asistencias.boton.corregir')
+        }
         subtitle={
           modo === 'nuevo'
-            ? 'Registrá el presentismo de la actividad.'
-            : 'Seleccioná una actividad tomada para editar su planilla.'
+            ? t('asistencias.modal.subtituloNuevo')
+            : t('asistencias.modal.subtituloCorregir')
         }
         size="xl"
         footer={
@@ -673,7 +693,7 @@ export const AsistenciasPage: React.FC = () => {
               onClick={() => setModalOpen(false)}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
             >
-              Cancelar
+              {t('mensajesGenerales.boton.cancelar')}
             </button>
             <button
               type="submit"
@@ -686,7 +706,9 @@ export const AsistenciasPage: React.FC = () => {
               }
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >
-              {saving ? 'Guardando...' : 'Guardar Asistencia'}
+              {saving
+                ? t('mensajesGenerales.boton.guardando')
+                : t('asistencias.modal.botonGuardar')}
             </button>
           </>
         }
@@ -695,12 +717,17 @@ export const AsistenciasPage: React.FC = () => {
           {formError && <ErrorBanner message={formError} />}
 
           {modo === 'corregir' && (
-            <FormField label="Actividad registrada" htmlFor="corregir-act">
+            <FormField
+              label={t('asistencias.modal.labelActReg')}
+              htmlFor="corregir-act"
+            >
               {actividadesLoading ? (
-                <div className="text-sm text-[#5B6860] py-2">Buscando actividades...</div>
+                <div className="text-sm text-[#5B6860] py-2">
+                  {t('asistencias.modal.buscandoAct')}
+                </div>
               ) : actividadesList.length === 0 ? (
                 <div className="text-sm text-[#5B6860] py-2">
-                  No hay actividades registradas para esta rama y unidad.
+                  {t('asistencias.modal.sinAct')}
                 </div>
               ) : (
                 <SelectInput
@@ -721,7 +748,7 @@ export const AsistenciasPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <FormField
-              label="Rama"
+              label={t('mensajesGenerales.filtro.rama')}
               htmlFor="form-asist-rama"
               error={fieldErrors.rama}
             >
@@ -741,7 +768,7 @@ export const AsistenciasPage: React.FC = () => {
             </FormField>
 
             <FormField
-              label="Unidad"
+              label={t('mensajesGenerales.filtro.unidad')}
               htmlFor="form-asist-unidad"
               error={fieldErrors.unidad}
             >
@@ -753,7 +780,7 @@ export const AsistenciasPage: React.FC = () => {
                 onChange={(e) => handleFormUnidadChange(e.target.value)}
               >
                 {formUnidades.length === 0 ? (
-                  <option value="">Sin unidades activas</option>
+                  <option value="">{t('asistencias.modal.sinUnidades')}</option>
                 ) : (
                   formUnidades.map((u) => (
                     <option key={u.id} value={u.id}>
@@ -765,7 +792,7 @@ export const AsistenciasPage: React.FC = () => {
             </FormField>
 
             <FormField
-              label="Fecha"
+              label={t('asistencias.modal.labelFecha')}
               htmlFor="form-asist-fecha"
               required
               error={fieldErrors.fecha}
@@ -782,7 +809,7 @@ export const AsistenciasPage: React.FC = () => {
             </FormField>
 
             <FormField
-              label="Tipo de Actividad"
+              label={t('asistencias.modal.labelTipo')}
               htmlFor="form-asist-tipo"
               required
               error={fieldErrors.tipo}
@@ -794,7 +821,7 @@ export const AsistenciasPage: React.FC = () => {
                 hasError={Boolean(fieldErrors.tipo)}
                 disabled={modo === 'corregir' || saving}
               >
-                <option value="">Seleccionar...</option>
+                <option value="">{t('mensajesGenerales.select.seleccionar')}</option>
                 {(lists?.tiposActividad ?? []).map((tp) => (
                   <option key={tp} value={tp}>
                     {tp}
@@ -806,14 +833,14 @@ export const AsistenciasPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
             <FormField
-              label="Detalle Actividad"
+              label={t('asistencias.modal.labelDetalle')}
               htmlFor="form-asist-detalle"
               required={formTipo === 'Campamento'}
               error={fieldErrors.detalle}
               helpText={
                 formTipo === 'Campamento'
-                  ? 'Obligatorio cuando el tipo es Campamento.'
-                  : 'Opcional.'
+                  ? t('asistencias.modal.ayudaCampamento')
+                  : t('asistencias.modal.ayudaOpcional')
               }
               className="sm:col-span-2"
             >
@@ -836,7 +863,7 @@ export const AsistenciasPage: React.FC = () => {
                   className="w-4 h-4 accent-[#1B5E3F]"
                 />
                 <span className="text-sm font-medium text-[#18201B]">
-                  Actividad suspendida
+                  {t('asistencias.modal.suspendida')}
                 </span>
               </label>
             </div>
@@ -846,7 +873,9 @@ export const AsistenciasPage: React.FC = () => {
             <section className="space-y-2.5">
               <div className="flex items-center justify-between border-b border-[#E5EAE5] pb-2">
                 <h3 className="text-sm font-semibold text-[#18201B]">
-                  Listado de socios ({planillaItems.length})
+                  {t('asistencias.modal.listadoSocios', {
+                    cantidad: planillaItems.length,
+                  })}
                 </h3>
               </div>
 
@@ -854,11 +883,11 @@ export const AsistenciasPage: React.FC = () => {
 
               {planillaLoading ? (
                 <div className="py-6 text-sm text-[#5B6860] text-center">
-                  Cargando planilla...
+                  {t('asistencias.modal.cargandoPlanilla')}
                 </div>
               ) : planillaItems.length === 0 ? (
                 <div className="py-6 text-sm text-[#5B6860] text-center">
-                  No hay socios activos en esta rama y unidad.
+                  {t('asistencias.modal.sinSociosPlanilla')}
                 </div>
               ) : (
                 <div className="border border-[#DCE2DC] rounded-lg divide-y divide-[#EEF1EE] max-h-[340px] overflow-y-auto">
@@ -873,7 +902,7 @@ export const AsistenciasPage: React.FC = () => {
                         </span>
                         {item.registrado === false && (
                           <span className="ml-2 text-xs text-[#66736A]">
-                            (sin registro previo)
+                            {t('asistencias.modal.sinRegistroPrevio')}
                           </span>
                         )}
                       </div>
@@ -888,7 +917,7 @@ export const AsistenciasPage: React.FC = () => {
                             disabled={saving}
                             className="w-4 h-4 accent-[#1B5E3F]"
                           />
-                          <span>Presente</span>
+                          <span>{t('asistencias.modal.presente')}</span>
                         </label>
 
                         <label
@@ -907,7 +936,7 @@ export const AsistenciasPage: React.FC = () => {
                             }
                             className="w-4 h-4 accent-[#1B5E3F]"
                           />
-                          <span>Justificado</span>
+                          <span>{t('asistencias.modal.justificado')}</span>
                         </label>
                       </div>
                     </div>
@@ -923,7 +952,7 @@ export const AsistenciasPage: React.FC = () => {
         open={historicoOpen}
         onClose={() => setHistoricoOpen(false)}
         modulo="asistencias"
-        titulo="Asistencias"
+        titulo={t('asistencias.titulo')}
         rama={todasRamas ? rama : undefined}
         unidad={canSelectUnidad ? unidad : undefined}
       />

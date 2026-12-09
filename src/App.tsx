@@ -10,9 +10,10 @@ import { DatosFamiliasPage } from './pages/DatosFamiliasPage';
 import { DatosRamasPage } from './pages/DatosRamasPage';
 import { AsistenciasPage } from './pages/AsistenciasPage';
 import { UsuariosPage } from './pages/UsuariosPage';
+import { ConfiguracionPage } from './pages/ConfiguracionPage';
 
 const AppContent: React.FC = () => {
-  const { session, lists } = useAuth();
+  const { session, lists, t } = useAuth();
   const [currentPage, setCurrentPage] = useState<PageId>('inicio');
   const [pendingSocioId, setPendingSocioId] = useState<string | null>(null);
 
@@ -40,7 +41,7 @@ const AppContent: React.FC = () => {
   if (!lists) {
     return (
       <div className="min-h-screen bg-[#F6F7F5] flex items-center justify-center px-4">
-        <div className="text-sm font-medium text-[#55635A]">Cargando datos del grupo...</div>
+        <div className="text-sm font-medium text-[#55635A]">{t('app.cargando')}</div>
       </div>
     );
   }
@@ -56,7 +57,9 @@ const AppContent: React.FC = () => {
           ? 'inicio'
           : currentPage === 'asistencias' && !session.permisos.asistencias.ver
             ? 'inicio'
-            : currentPage;
+            : currentPage === 'configuracion' && !session.permisos.configuracion.ver
+              ? 'inicio'
+              : currentPage;
 
   const sessionKey = `${session.rol}-${session.estado}-${session.mail}`;
 
@@ -78,6 +81,7 @@ const AppContent: React.FC = () => {
       {safePage === 'datosRamas' && <DatosRamasPage />}
       {safePage === 'asistencias' && <AsistenciasPage />}
       {safePage === 'usuarios' && <UsuariosPage />}
+      {safePage === 'configuracion' && <ConfiguracionPage />}
     </Layout>
   );
 };

@@ -190,7 +190,7 @@ export const UsuariosPage: React.FC = () => {
           rol,
           nickname: nickname.trim(),
         });
-        setSuccessMessage('Usuario agregado correctamente.');
+        setSuccessMessage(t('usuarios.exito.agregado'));
       } else if (editingUser) {
         await call('saveUsuario', {
           id: editingUser.id,
@@ -198,7 +198,7 @@ export const UsuariosPage: React.FC = () => {
           rol,
           idSocio: idSocio || null,
         });
-        setSuccessMessage('Usuario actualizado correctamente.');
+        setSuccessMessage(t('usuarios.exito.actualizado'));
       }
 
       setModalOpen(false);
@@ -225,7 +225,7 @@ export const UsuariosPage: React.FC = () => {
     try {
       await call('deleteUsuario', { id: deleteTarget.id });
       setDeleteTarget(null);
-      setSuccessMessage('Usuario eliminado correctamente.');
+      setSuccessMessage(t('usuarios.exito.eliminado'));
       await fetchUsers();
     } catch (err) {
       setDeleteError(
@@ -238,22 +238,29 @@ export const UsuariosPage: React.FC = () => {
 
   const columns: TableColumn<UsuarioItem>[] = useMemo(
     () => [
-      { key: 'mail', header: 'Mail', accessor: (r) => r.mail },
+      { key: 'mail', header: t('usuarios.col.mail'), accessor: (r) => r.mail },
       {
         key: 'socio',
-        header: 'Socio',
-        accessor: (r) => r.nombres || 'Sin asignar',
+        header: t('usuarios.col.socio'),
+        accessor: (r) => r.nombres || t('mensajesGenerales.select.sinAsignar'),
       },
-      { key: 'nickname', header: 'Nickname', accessor: (r) => r.nickname || '—' },
+      {
+        key: 'nickname',
+        header: t('usuarios.col.nickname'),
+        accessor: (r) => r.nickname || '—',
+      },
       {
         key: 'rol',
-        header: 'Rol',
+        header: t('usuarios.col.rol'),
         accessor: (r) =>
-          r.rolNombre || (r.rol ? resolveOptionName(lists?.roles, r.rol) : 'Sin asignar'),
+          r.rolNombre ||
+          (r.rol
+            ? resolveOptionName(lists?.roles, r.rol)
+            : t('mensajesGenerales.select.sinAsignar')),
       },
       {
         key: 'estado',
-        header: 'Estado',
+        header: t('usuarios.col.estado'),
         accessor: (r) => r.estado,
         render: (r) => (
           <span
@@ -266,21 +273,21 @@ export const UsuariosPage: React.FC = () => {
             }
           >
             {r.estado === 'activo'
-              ? 'Activo'
+              ? t('usuarios.estado.activo')
               : r.estado === 'pendiente'
-                ? 'Pendiente'
-                : 'Inactivo'}
+                ? t('usuarios.estado.pendiente')
+                : t('usuarios.estado.inactivo')}
           </span>
         ),
       },
     ],
-    [lists]
+    [lists, t]
   );
 
   const actions: RowAction<UsuarioItem>[] = useMemo(
     () => [
       {
-        label: 'Aprobar acceso',
+        label: t('usuarios.accion.aprobar'),
         visible: (r) =>
           r.estado === 'pendiente' &&
           canCambiarRol &&
@@ -289,7 +296,7 @@ export const UsuariosPage: React.FC = () => {
         onClick: (r) => openEditUser(r),
       },
       {
-        label: 'Editar usuario',
+        label: t('usuarios.accion.editar'),
         visible: (r) =>
           (r.estado !== 'pendiente' || !canCambiarRol) &&
           !isRowLockedByAdmin(r) &&
@@ -297,12 +304,12 @@ export const UsuariosPage: React.FC = () => {
         onClick: (r) => openEditUser(r),
       },
       {
-        label: 'Ver usuario',
+        label: t('usuarios.accion.ver'),
         visible: (r) => isRowLockedByAdmin(r),
         onClick: (r) => openEditUser(r),
       },
       {
-        label: 'Eliminar usuario',
+        label: t('usuarios.accion.eliminar'),
         danger: true,
         visible: (r) => canEliminar && !isOwnRow(r) && !isRowLockedByAdmin(r),
         onClick: (r) => {
@@ -311,7 +318,7 @@ export const UsuariosPage: React.FC = () => {
         },
       },
     ],
-    [canCambiarRol, canEliminar, isOwnRow, isRowLockedByAdmin, openEditUser]
+    [canCambiarRol, canEliminar, isOwnRow, isRowLockedByAdmin, openEditUser, t]
   );
 
   return (
@@ -331,7 +338,7 @@ export const UsuariosPage: React.FC = () => {
             className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Agregar usuario</span>
+            <span>{t('usuarios.boton.agregar')}</span>
           </button>
         )}
       </div>
@@ -351,9 +358,9 @@ export const UsuariosPage: React.FC = () => {
         loading={loading}
         error={error}
         onRetry={() => void fetchUsers()}
-        searchPlaceholder="Buscar por mail, socio o nickname..."
-        emptyTitle="Sin usuarios para mostrar"
-        emptyDescription="No se encontraron usuarios disponibles para tu perfil."
+        searchPlaceholder={t('usuarios.buscar')}
+        emptyTitle={t('usuarios.vacio.titulo')}
+        emptyDescription={t('usuarios.vacio.desc')}
       />
 
       {/* Create / Edit / View Modal */}
@@ -362,12 +369,12 @@ export const UsuariosPage: React.FC = () => {
         onClose={() => !saving && setModalOpen(false)}
         title={
           isCreating
-            ? 'Agregar usuario'
+            ? t('usuarios.boton.agregar')
             : !canSaveModal
-              ? 'Detalle de usuario'
+              ? t('usuarios.modal.tituloDetalle')
               : editingUser?.estado === 'pendiente' && canEditRolSocio
-                ? 'Aprobar solicitud de acceso'
-                : 'Editar usuario'
+                ? t('usuarios.modal.tituloAprobar')
+                : t('usuarios.accion.editar')
         }
         subtitle={!isCreating ? editingUser?.mail : undefined}
         size="md"
@@ -379,7 +386,9 @@ export const UsuariosPage: React.FC = () => {
               onClick={() => setModalOpen(false)}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
             >
-              {canSaveModal ? 'Cancelar' : 'Cerrar'}
+              {canSaveModal
+                ? t('mensajesGenerales.boton.cancelar')
+                : t('mensajesGenerales.boton.cerrar')}
             </button>
             {canSaveModal && (
               <button
@@ -389,12 +398,12 @@ export const UsuariosPage: React.FC = () => {
                 className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
               >
                 {saving
-                  ? 'Guardando...'
+                  ? t('mensajesGenerales.boton.guardando')
                   : isCreating
-                    ? 'Agregar usuario'
+                    ? t('usuarios.boton.agregar')
                     : editingUser?.estado === 'pendiente' && canEditRolSocio
-                      ? 'Aprobar y guardar'
-                      : 'Guardar cambios'}
+                      ? t('usuarios.modal.botonAprobar')
+                      : t('mensajesGenerales.boton.guardarCambios')}
               </button>
             )}
           </>
@@ -404,16 +413,16 @@ export const UsuariosPage: React.FC = () => {
           {saveError && <ErrorBanner message={saveError} />}
 
           <FormField
-            label="Mail de Google"
+            label={t('usuarios.form.labelMail')}
             htmlFor="usr-mail"
             required={isCreating}
             error={fieldErrors.mail}
-            helpText={!isCreating ? 'El mail no se puede modificar después de creado.' : undefined}
+            helpText={!isCreating ? t('usuarios.form.ayudaMail') : undefined}
           >
             <TextInput
               id="usr-mail"
               type="email"
-              placeholder="usuario@gmail.com"
+              placeholder={t('usuarios.form.placeholderMail')}
               value={mail}
               onChange={(e) => setMail(e.target.value)}
               hasError={Boolean(fieldErrors.mail)}
@@ -422,7 +431,7 @@ export const UsuariosPage: React.FC = () => {
           </FormField>
 
           <FormField
-            label="Socio vinculado"
+            label={t('usuarios.form.labelSocio')}
             htmlFor="usr-socio"
             error={fieldErrors.idSocio}
           >
@@ -436,10 +445,10 @@ export const UsuariosPage: React.FC = () => {
               >
                 <option value="">
                   {sociosLoading
-                    ? 'Cargando socios...'
+                    ? t('usuarios.form.cargandoSocios')
                     : sociosOptions.length === 0
-                      ? 'No hay socios con posición Dirigente'
-                      : 'Sin asignar'}
+                      ? t('usuarios.form.sinDirigentes')
+                      : t('mensajesGenerales.select.sinAsignar')}
                 </option>
                 {sociosOptions.map((s) => (
                   <option key={s.idSocio} value={s.idSocio}>
@@ -450,7 +459,7 @@ export const UsuariosPage: React.FC = () => {
             ) : (
               <TextInput
                 id="usr-socio"
-                value={editingUser?.nombres || 'Sin asignar'}
+                value={editingUser?.nombres || t('mensajesGenerales.select.sinAsignar')}
                 hasError={Boolean(fieldErrors.idSocio)}
                 disabled
               />
@@ -458,7 +467,7 @@ export const UsuariosPage: React.FC = () => {
           </FormField>
 
           <FormField
-            label="Rol"
+            label={t('usuarios.form.labelRol')}
             htmlFor="usr-rol"
             error={fieldErrors.rol}
           >
@@ -469,7 +478,7 @@ export const UsuariosPage: React.FC = () => {
               hasError={Boolean(fieldErrors.rol)}
               disabled={saving || !canEditRolSocio}
             >
-              <option value="">Sin asignar</option>
+              <option value="">{t('mensajesGenerales.select.sinAsignar')}</option>
               {availableRoles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.nombre}
@@ -479,14 +488,14 @@ export const UsuariosPage: React.FC = () => {
           </FormField>
 
           <FormField
-            label="Nickname"
+            label={t('usuarios.form.labelNickname')}
             htmlFor="usr-nickname"
             error={fieldErrors.nickname}
             helpText={
               isCreating
-                ? 'Opcional.'
+                ? t('usuarios.form.ayudaNicknameOpcional')
                 : !isOwnEditing
-                  ? 'Solo el dueño del usuario puede modificar su nickname.'
+                  ? t('usuarios.form.ayudaNicknamePropio')
                   : undefined
             }
           >
@@ -505,7 +514,7 @@ export const UsuariosPage: React.FC = () => {
       <Modal
         open={Boolean(deleteTarget)}
         onClose={() => !deleting && setDeleteTarget(null)}
-        title="Eliminar usuario"
+        title={t('usuarios.eliminar.titulo')}
         size="md"
         footer={
           <>
@@ -515,7 +524,7 @@ export const UsuariosPage: React.FC = () => {
               onClick={() => setDeleteTarget(null)}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
             >
-              Cancelar
+              {t('mensajesGenerales.boton.cancelar')}
             </button>
             <button
               type="button"
@@ -523,7 +532,9 @@ export const UsuariosPage: React.FC = () => {
               onClick={() => void handleDeleteUser()}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >
-              {deleting ? 'Eliminando...' : 'Confirmar eliminación'}
+              {deleting
+                ? t('usuarios.eliminar.eliminando')
+                : t('usuarios.eliminar.boton')}
             </button>
           </>
         }
@@ -531,9 +542,7 @@ export const UsuariosPage: React.FC = () => {
         <div className="space-y-3">
           {deleteError && <ErrorBanner message={deleteError} />}
           <p className="text-sm text-[#2A352E] leading-relaxed">
-            ¿Estás seguro de que querés eliminar el usuario{' '}
-            <span className="font-semibold">{deleteTarget?.mail}</span>? Esta acción quitará
-            su acceso al sistema.
+            {t('usuarios.eliminar.confirmacion', { mail: deleteTarget?.mail ?? '' })}
           </p>
         </div>
       </Modal>

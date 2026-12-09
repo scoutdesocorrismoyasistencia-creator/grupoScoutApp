@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 interface ModalProps {
   open: boolean;
@@ -20,6 +21,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
 }) => {
+  const { t } = useAuth();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -68,7 +70,7 @@ export const Modal: React.FC<ModalProps> = ({
           <button
             type="button"
             onClick={() => onCloseRef.current()}
-            aria-label="Cerrar ventana"
+            aria-label={t('mensajesGenerales.boton.cerrarVentana')}
             className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-md text-[#55635A] hover:text-[#18201B] hover:bg-[#F2F4F2] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />

@@ -42,7 +42,7 @@ export const DatosFamiliasPage: React.FC = () => {
     () => [
       {
         key: 'nombres',
-        header: 'Nombres y Apellidos',
+        header: t('familias.columna.nombres'),
         accessor: (r) => r.nombres,
         stickyLeft: true,
         minWidthClass: 'min-w-[190px]',
@@ -50,7 +50,7 @@ export const DatosFamiliasPage: React.FC = () => {
       },
       {
         key: 'activo',
-        header: 'Activo',
+        header: t('familias.columna.activo'),
         accessor: (r) => r.activo,
         render: (r) => (
           <span className={r.activo === 'Sí' ? 'text-[#1B5E3F] font-medium' : 'text-[#66736A]'}>
@@ -60,23 +60,23 @@ export const DatosFamiliasPage: React.FC = () => {
       },
       {
         key: 'rama',
-        header: 'Rama',
+        header: t('familias.columna.rama'),
         accessor: (r) => r.rama,
       },
       {
         key: 'unidad',
-        header: 'Unidad',
+        header: t('familias.columna.unidad'),
         accessor: (r) => resolveOptionName(lists?.unidades, r.unidad),
         minWidthClass: 'min-w-[150px]',
       },
       {
         key: 'posicion',
-        header: 'Posición',
+        header: t('familias.columna.posicion'),
         accessor: (r) => r.posicion,
       },
       {
         key: 'responsableUnico',
-        header: 'Responsable Único',
+        header: t('familias.columna.respUnico'),
         accessor: (r) =>
           r.posicion === 'Adulto' || r.posicion === 'Dirigente'
             ? 'No aplica'
@@ -84,7 +84,7 @@ export const DatosFamiliasPage: React.FC = () => {
       },
       {
         key: 'responsablesSeparados',
-        header: 'Responsables Separados',
+        header: t('familias.columna.respSeparados'),
         accessor: (r) =>
           r.posicion === 'Adulto' || r.posicion === 'Dirigente'
             ? 'No aplica'
@@ -93,25 +93,25 @@ export const DatosFamiliasPage: React.FC = () => {
       // Responsable 1
       {
         key: 'r1Rol',
-        header: 'R1 · Rol',
+        header: t('familias.columna.r1Rol'),
         accessor: (r) => r.r1?.rol ?? '',
         minWidthClass: 'min-w-[140px]',
       },
       {
         key: 'r1Nombres',
-        header: 'R1 · Nombres y Apellidos',
+        header: t('familias.columna.r1Nombres'),
         accessor: (r) => r.r1?.nombres ?? '',
         minWidthClass: 'min-w-[180px]',
       },
       {
         key: 'r1Dni',
-        header: 'R1 · DNI',
+        header: t('familias.columna.r1Dni'),
         accessor: (r) => r.r1?.dni ?? '',
         tabular: true,
       },
       {
         key: 'r1Telefono',
-        header: 'R1 · Teléfono',
+        header: t('familias.columna.r1Telefono'),
         accessor: (r) => r.r1?.telefono ?? '',
         tabular: true,
         render: (r) =>
@@ -128,38 +128,38 @@ export const DatosFamiliasPage: React.FC = () => {
       },
       {
         key: 'r1Direccion',
-        header: 'R1 · Dirección',
+        header: t('familias.columna.r1Direccion'),
         accessor: (r) => r.r1?.direccion ?? '',
         minWidthClass: 'min-w-[160px]',
       },
       {
         key: 'r1Localidad',
-        header: 'R1 · Localidad',
+        header: t('familias.columna.r1Localidad'),
         accessor: (r) => r.r1?.localidad ?? '',
         minWidthClass: 'min-w-[130px]',
       },
       // Responsable 2
       {
         key: 'r2Rol',
-        header: 'R2 · Rol',
+        header: t('familias.columna.r2Rol'),
         accessor: (r) => r.r2?.rol ?? '',
         minWidthClass: 'min-w-[120px]',
       },
       {
         key: 'r2Nombres',
-        header: 'R2 · Nombres y Apellidos',
+        header: t('familias.columna.r2Nombres'),
         accessor: (r) => r.r2?.nombres ?? '',
         minWidthClass: 'min-w-[180px]',
       },
       {
         key: 'r2Dni',
-        header: 'R2 · DNI',
+        header: t('familias.columna.r2Dni'),
         accessor: (r) => r.r2?.dni ?? '',
         tabular: true,
       },
       {
         key: 'r2Telefono',
-        header: 'R2 · Teléfono',
+        header: t('familias.columna.r2Telefono'),
         accessor: (r) => r.r2?.telefono ?? '',
         tabular: true,
         render: (r) =>
@@ -176,28 +176,28 @@ export const DatosFamiliasPage: React.FC = () => {
       },
       {
         key: 'r2Direccion',
-        header: 'R2 · Dirección',
+        header: t('familias.columna.r2Direccion'),
         accessor: (r) => r.r2?.direccion ?? '',
         minWidthClass: 'min-w-[160px]',
       },
       {
         key: 'r2Localidad',
-        header: 'R2 · Localidad',
+        header: t('familias.columna.r2Localidad'),
         accessor: (r) => r.r2?.localidad ?? '',
         minWidthClass: 'min-w-[130px]',
       },
     ],
-    [lists]
+    [lists, t]
   );
 
   const rowActions: RowAction<FamiliaItem>[] = useMemo(
     () => [
       {
-        label: 'Ver ficha',
+        label: t('familias.accion.verFicha'),
         onClick: (row) => void openDetail(row.idSocio),
       },
     ],
-    [openDetail]
+    [openDetail, t]
   );
 
   const renderMobileCard = useCallback(
@@ -215,7 +215,7 @@ export const DatosFamiliasPage: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#55635A]">
                 <span>
-                  Activo:{' '}
+                  {t('familias.columna.activo')}:{' '}
                   <strong
                     className={
                       row.activo === 'Sí'
@@ -235,20 +235,24 @@ export const DatosFamiliasPage: React.FC = () => {
 
           <div className="pt-2.5 border-t border-[#EEF1EE] space-y-2.5">
             {!row.r1 && !row.r2 ? (
-              <p className="text-xs text-[#66736A]">Sin responsable cargado.</p>
+              <p className="text-xs text-[#66736A]">{t('familias.tarjeta.sinResp')}</p>
             ) : (
               <>
                 {row.r1 && (
                   <div className="space-y-1 text-xs">
                     <div className="font-semibold text-[#1B5E3F]">
                       {isAdultoODirigente
-                        ? `Contacto de emergencia (${row.r1.rol || 'Contacto'})`
-                        : `Responsable 1 · ${row.r1.rol}`}
+                        ? t('familias.tarjeta.contactoEmergencia', {
+                            rol: row.r1.rol || t('socios.detalle.respContactoFallback'),
+                          })
+                        : t('familias.tarjeta.responsable1', { rol: row.r1.rol })}
                     </div>
                     <div className="text-[#18201B] font-medium">{row.r1.nombres}</div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#55635A]">
                       {row.r1.dni && (
-                        <span className="font-mono tabular-nums">DNI {row.r1.dni}</span>
+                        <span className="font-mono tabular-nums">
+                          {t('socios.columna.dni')} {row.r1.dni}
+                        </span>
                       )}
                       {row.r1.telefono && (
                         <a
@@ -271,12 +275,14 @@ export const DatosFamiliasPage: React.FC = () => {
                 {row.r2 && (
                   <div className="pt-2 border-t border-[#F1F4F1] space-y-1 text-xs">
                     <div className="font-semibold text-[#1B5E3F]">
-                      Responsable 2 · {row.r2.rol}
+                      {t('familias.tarjeta.responsable2', { rol: row.r2.rol })}
                     </div>
                     <div className="text-[#18201B] font-medium">{row.r2.nombres}</div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#55635A]">
                       {row.r2.dni && (
-                        <span className="font-mono tabular-nums">DNI {row.r2.dni}</span>
+                        <span className="font-mono tabular-nums">
+                          {t('socios.columna.dni')} {row.r2.dni}
+                        </span>
                       )}
                       {row.r2.telefono && (
                         <a
@@ -301,7 +307,7 @@ export const DatosFamiliasPage: React.FC = () => {
         </div>
       );
     },
-    [lists]
+    [lists, t]
   );
 
   return (
@@ -325,9 +331,9 @@ export const DatosFamiliasPage: React.FC = () => {
         loading={loading}
         error={error}
         onRetry={() => void fetchFamilias()}
-        searchPlaceholder="Buscar por nombre, DNI o responsable..."
-        emptyTitle="No hay datos familiares para mostrar"
-        emptyDescription="Probá ajustando la búsqueda o los filtros aplicados."
+        searchPlaceholder={t('familias.buscar')}
+        emptyTitle={t('familias.vacio.titulo')}
+        emptyDescription={t('familias.vacio.desc')}
         renderMobileCard={renderMobileCard}
       />
 

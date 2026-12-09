@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 
 interface FormFieldProps {
   label: string;
@@ -121,47 +122,53 @@ export const SwitchToggle: React.FC<SwitchToggleProps> = ({
 export const ErrorBanner: React.FC<{
   message: string;
   onRetry?: () => void;
-}> = ({ message, onRetry }) => (
-  <div
-    role="alert"
-    className="bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
-  >
-    <div className="flex items-center gap-2.5">
-      <AlertCircle className="w-4 h-4 shrink-0 text-[#DC2626]" />
-      <span>{message}</span>
+}> = ({ message, onRetry }) => {
+  const { t } = useAuth();
+  return (
+    <div
+      role="alert"
+      className="bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+    >
+      <div className="flex items-center gap-2.5">
+        <AlertCircle className="w-4 h-4 shrink-0 text-[#DC2626]" />
+        <span>{message}</span>
+      </div>
+      {onRetry && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="px-3 py-1.5 text-xs font-medium bg-white border border-[#FCA5A5] text-[#991B1B] rounded-md hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {t('mensajesGenerales.boton.reintentar')}
+        </button>
+      )}
     </div>
-    {onRetry && (
-      <button
-        type="button"
-        onClick={onRetry}
-        className="px-3 py-1.5 text-xs font-medium bg-white border border-[#FCA5A5] text-[#991B1B] rounded-md hover:bg-[#FEE2E2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-      >
-        Reintentar
-      </button>
-    )}
-  </div>
-);
+  );
+};
 
 export const SuccessBanner: React.FC<{
   message: string;
   onDismiss?: () => void;
-}> = ({ message, onDismiss }) => (
-  <div
-    role="status"
-    className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
-  >
-    <div className="flex items-center gap-2.5">
-      <span className="inline-block w-2 h-2 rounded-full bg-[#16A34A] shrink-0" aria-hidden="true" />
-      <span className="font-medium">{message}</span>
+}> = ({ message, onDismiss }) => {
+  const { t } = useAuth();
+  return (
+    <div
+      role="status"
+      className="bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="inline-block w-2 h-2 rounded-full bg-[#16A34A] shrink-0" aria-hidden="true" />
+        <span className="font-medium">{message}</span>
+      </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="px-2.5 py-1 text-xs font-medium bg-white border border-[#BBF7D0] text-[#166534] rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          {t('mensajesGenerales.boton.cerrar')}
+        </button>
+      )}
     </div>
-    {onDismiss && (
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="px-2.5 py-1 text-xs font-medium bg-white border border-[#BBF7D0] text-[#166534] rounded-md hover:bg-[#DCFCE7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-      >
-        Cerrar
-      </button>
-    )}
-  </div>
-);
+  );
+};

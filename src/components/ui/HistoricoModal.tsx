@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
 import { call } from '../../services/api';
 import {
   ApiError,
@@ -44,6 +45,7 @@ const HistoricoModalBody: React.FC<{
   showSocioFilter: boolean;
   sociosOptions: HistoricoSocioOption[];
 }> = ({ modulo, rama, unidad, initialIdSocio, showSocioFilter, sociosOptions }) => {
+  const { t } = useAuth();
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [idSocio, setIdSocio] = useState(initialIdSocio);
@@ -113,7 +115,7 @@ const HistoricoModalBody: React.FC<{
     <div className="space-y-4">
       <div className="bg-[#FAFBF9] border border-[#DCE2DC] rounded-lg p-3.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-          <FormField label="Período desde" htmlFor="hist-desde">
+          <FormField label={t('mensajesGenerales.filtro.desde')} htmlFor="hist-desde">
             <TextInput
               id="hist-desde"
               type="date"
@@ -122,7 +124,7 @@ const HistoricoModalBody: React.FC<{
             />
           </FormField>
 
-          <FormField label="Período hasta" htmlFor="hist-hasta">
+          <FormField label={t('mensajesGenerales.filtro.hasta')} htmlFor="hist-hasta">
             <TextInput
               id="hist-hasta"
               type="date"
@@ -132,13 +134,13 @@ const HistoricoModalBody: React.FC<{
           </FormField>
 
           {showSocioFilter && (
-            <FormField label="Socio (opcional)" htmlFor="hist-socio">
+            <FormField label={t('historico.filtro.socioOpcional')} htmlFor="hist-socio">
               <SelectInput
                 id="hist-socio"
                 value={idSocio}
                 onChange={(e) => setIdSocio(e.target.value)}
               >
-                <option value="">Todos los socios</option>
+                <option value="">{t('historico.filtro.todosSocios')}</option>
                 {sociosOptions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.nombres}
@@ -159,7 +161,7 @@ const HistoricoModalBody: React.FC<{
                 }}
                 className="text-xs font-medium text-[#1B5E3F] hover:underline whitespace-nowrap cursor-pointer"
               >
-                Limpiar filtros de consulta
+                {t('historico.filtro.limpiar')}
               </button>
             </div>
           )}
@@ -172,9 +174,7 @@ const HistoricoModalBody: React.FC<{
           className="bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] rounded-lg px-4 py-3 flex items-center gap-2.5 text-sm"
         >
           <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
-          <span>
-            Se muestran los 2000 registros más recientes; acotá el período para ver los demás.
-          </span>
+          <span>{t('historico.aviso.truncado')}</span>
         </div>
       )}
 
@@ -185,9 +185,9 @@ const HistoricoModalBody: React.FC<{
         loading={loading}
         error={error}
         onRetry={() => setReloadTick((n) => n + 1)}
-        searchPlaceholder="Buscar en el histórico..."
-        emptyTitle="Sin versiones registradas"
-        emptyDescription="No existen modificaciones históricas para los filtros actuales."
+        searchPlaceholder={t('historico.buscar')}
+        emptyTitle={t('historico.vacio.titulo')}
+        emptyDescription={t('historico.vacio.desc')}
       />
     </div>
   );
@@ -204,12 +204,13 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
   showSocioFilter = false,
   sociosOptions = [],
 }) => {
+  const { t } = useAuth();
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={`Histórico — ${titulo}`}
-      subtitle="Registro de versiones anteriores en modo solo lectura."
+      title={t('historico.modal.titulo', { titulo })}
+      subtitle={t('historico.modal.subtitulo')}
       size="xl"
       footer={
         <button
@@ -217,7 +218,7 @@ export const HistoricoModal: React.FC<HistoricoModalProps> = ({
           onClick={onClose}
           className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] rounded-md hover:bg-[#F3F5F3] transition-colors cursor-pointer"
         >
-          Cerrar
+          {t('mensajesGenerales.boton.cerrar')}
         </button>
       }
     >

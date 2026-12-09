@@ -49,7 +49,7 @@ export const LoginPage: React.FC = () => {
           <div className="flex flex-col items-center text-center gap-2.5">
             <img
               src="logo-grupo.png"
-              alt={'Escudo del Grupo Scout N°\u00A015'}
+              alt={t('app.logoAlt')}
               className="h-28 w-auto object-contain"
             />
             <span className="text-sm font-semibold tracking-tight text-[#1B5E3F]">
@@ -77,12 +77,12 @@ export const LoginPage: React.FC = () => {
           />
           {loading ? (
             <p className="text-xs text-center text-[#5B6860]">
-              Verificando acceso...
+              {t('login.verificando')}
             </p>
           ) : (
             !gsiReady && (
               <p className="text-xs text-center text-[#5B6860]">
-                Cargando acceso con Google...
+                {t('login.cargandoGoogle')}
               </p>
             )
           )}
@@ -90,9 +90,7 @@ export const LoginPage: React.FC = () => {
 
         <div className="pt-4 border-t border-[#E6EAE6] flex items-start gap-2.5 text-xs text-[#5B6860] leading-relaxed">
           <ShieldCheck className="w-4 h-4 text-[#1B5E3F] shrink-0 mt-0.5" />
-          <span>
-            La sesión se mantiene únicamente en memoria y no guarda datos personales en el navegador.
-          </span>
+          <span>{t('login.avisoSeguridad')}</span>
         </div>
       </div>
     </main>

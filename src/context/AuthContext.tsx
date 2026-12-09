@@ -1,4 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { call, registerNoAuthHandler, setAuthToken } from '../services/api';
 import { syncMockContext } from '../services/mockDb';
 import {
@@ -7,18 +14,30 @@ import {
   type ListsData,
   type Session,
 } from '../types';
-import { resolveText } from '../utils/texts';
+import {
+  getSavedEffectiveText,
+  resolveText,
+  TEXT_CATALOG_MAP,
+} from '../utils/texts';
 
 interface AuthContextValue {
   session: Session | null;
   lists: ListsData | null;
   configTextos: Record<string, string>;
+  draftEdits: Record<string, string>;
+  previewActive: boolean;
   loading: boolean;
   authError: string | null;
   loginWithToken: (idToken: string) => Promise<void>;
   logout: () => void;
   refreshSession: () => Promise<void>;
-  t: (key: string, fallback?: string) => string;
+  refreshConfig: () => Promise<void>;
+  setPreviewActive: (active: boolean) => void;
+  updateDraftText: (clave: string, value: string) => void;
+  restoreDraftText: (clave: string) => void;
+  discardDraft: () => void;
+  clearSavedDraftKeys: (keys: string[]) => void;
+  t: (key: string, variables?: Record<string, string | number>) => string;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -76,6 +95,7 @@ function emptyRestrictedSession(estado: 'pendiente' | 'inactivo', mail: string):
       asistencias: { ver: false, tomar: false, corregir: false, cualquierRama: false },
       usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
       historico: { socios: false },
+      configuracion: { ver: false, editar: false },
     },
   };
 }
@@ -107,6 +127,7 @@ function normalizeSession(raw: Session): Session {
         eliminar: false,
       },
       historico: raw.permisos?.historico ?? { socios: false },
+      configuracion: raw.permisos?.configuracion ?? { ver: false, editar: false },
     },
   };
 }
@@ -115,6 +136,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [lists, setLists] = useState<ListsData | null>(null);
   const [configTextos, setConfigTextos] = useState<Record<string, string>>({});
+  const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
+  const [previewActive, setPreviewActiveState] = useState(false);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -124,6 +147,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(null);
     setLists(null);
     setConfigTextos({});
+    setDraftEdits({});
+    setPreviewActiveState(false);
     setAuthError(errorMessage);
   }, []);
 
@@ -138,11 +163,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ]);
       syncMockContext(sess, lst);
       setConfigTextos(cfg?.textos ?? {});
+      setDraftEdits({});
+      setPreviewActiveState(false);
       setLists(lst);
       setSession(sess);
     } else {
       syncMockContext(null, null);
       setConfigTextos({});
+      setDraftEdits({});
+      setPreviewActiveState(false);
       setLists(null);
       setSession(sess);
     }
@@ -160,6 +189,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthToken(null);
         syncMockContext(null, null);
         setConfigTextos({});
+        setDraftEdits({});
+        setPreviewActiveState(false);
         setLists(null);
 
         if (err instanceof ApiError) {
@@ -201,9 +232,77 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       syncMockContext(sess, lists);
     } else {
       syncMockContext(null, null);
+      setConfigTextos({});
+      setDraftEdits({});
+      setPreviewActiveState(false);
     }
     setSession(sess);
   }, [lists]);
+
+  const refreshConfig = useCallback(async () => {
+    const cfg = await call<ConfigResponse>('getConfig', {});
+    setConfigTextos(cfg?.textos ?? {});
+  }, []);
+
+  const setPreviewActive = useCallback((active: boolean) => {
+    setPreviewActiveState(active);
+  }, []);
+
+  const updateDraftText = useCallback(
+    (clave: string, value: string) => {
+      const entry = TEXT_CATALOG_MAP[clave];
+      if (!entry || !entry.editable) return;
+      const savedEffective = getSavedEffectiveText(configTextos, entry);
+      setDraftEdits((prev) => {
+        if (value === savedEffective) {
+          if (!Object.prototype.hasOwnProperty.call(prev, clave)) return prev;
+          const next = { ...prev };
+          delete next[clave];
+          return next;
+        }
+        return { ...prev, [clave]: value };
+      });
+    },
+    [configTextos]
+  );
+
+  const restoreDraftText = useCallback(
+    (clave: string) => {
+      const entry = TEXT_CATALOG_MAP[clave];
+      if (!entry || !entry.editable) return;
+      const savedEffective = getSavedEffectiveText(configTextos, entry);
+      setDraftEdits((prev) => {
+        if (savedEffective === entry.textoOriginal) {
+          if (!Object.prototype.hasOwnProperty.call(prev, clave)) return prev;
+          const next = { ...prev };
+          delete next[clave];
+          return next;
+        }
+        return { ...prev, [clave]: entry.textoOriginal };
+      });
+    },
+    [configTextos]
+  );
+
+  const discardDraft = useCallback(() => {
+    setDraftEdits({});
+    setPreviewActiveState(false);
+  }, []);
+
+  const clearSavedDraftKeys = useCallback((keys: string[]) => {
+    if (keys.length === 0) return;
+    setDraftEdits((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const k of keys) {
+        if (Object.prototype.hasOwnProperty.call(next, k)) {
+          delete next[k];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
 
   useEffect(() => {
     registerNoAuthHandler(() => {
@@ -212,9 +311,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => registerNoAuthHandler(null);
   }, [clearSessionState]);
 
+  const effectiveTextos = useMemo(() => {
+    if (!previewActive || !session?.permisos.configuracion.ver) {
+      return configTextos;
+    }
+    const merged: Record<string, string> = { ...configTextos };
+    for (const [clave, val] of Object.entries(draftEdits)) {
+      const entry = TEXT_CATALOG_MAP[clave];
+      if (!entry || !entry.editable) continue;
+      if (val === '' || val === entry.textoOriginal) {
+        delete merged[clave];
+      } else {
+        merged[clave] = val;
+      }
+    }
+    return merged;
+  }, [configTextos, draftEdits, previewActive, session?.permisos.configuracion.ver]);
+
   const t = useCallback(
-    (key: string, fallback?: string) => resolveText(configTextos, key, fallback),
-    [configTextos]
+    (key: string, variables?: Record<string, string | number>) =>
+      resolveText(effectiveTextos, key, variables),
+    [effectiveTextos]
   );
 
   return (
@@ -223,11 +340,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         lists,
         configTextos,
+        draftEdits,
+        previewActive,
         loading,
         authError,
         loginWithToken,
         logout,
         refreshSession,
+        refreshConfig,
+        setPreviewActive,
+        updateDraftText,
+        restoreDraftText,
+        discardDraft,
+        clearSavedDraftKeys,
         t,
       }}
     >

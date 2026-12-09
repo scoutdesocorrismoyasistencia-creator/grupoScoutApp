@@ -32,7 +32,8 @@ export const StatusGatePage: React.FC<{ estado: 'pendiente' | 'inactivo' }> = ({
           </p>
           {isPendiente && session?.mail && (
             <p className="text-xs text-[#2A352E] bg-[#F6F7F5] border border-[#DCE2DC] rounded-md px-3 py-2">
-              Cuenta ingresada: <span className="font-medium">{session.mail}</span>
+              {t('estado.pendiente.cuenta')}{' '}
+              <span className="font-medium">{session.mail}</span>
             </p>
           )}
         </div>

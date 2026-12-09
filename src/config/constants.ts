@@ -30,6 +30,8 @@ export const REAL_ACTIONS: readonly string[] = [
   'deleteUsuario',
   'getHistorico',
   'getAsistenciasSocio',
+  'saveConfigTextos',
+  'listConfigRegistro',
 ];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

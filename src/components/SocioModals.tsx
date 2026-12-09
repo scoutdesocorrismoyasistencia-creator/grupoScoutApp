@@ -392,12 +392,12 @@ export function useSocioModals({
       });
 
       const isCreate = editingId === null;
-      const assignedId = saved?.id || editingId || '';
+      const assignedId = saved?.id || editingId || '—';
       setFormOpen(false);
       setSuccessMessage(
         isCreate
-          ? `Socio creado correctamente${assignedId ? ` (ID asignado: ${assignedId})` : ''}.`
-          : `Socio actualizado correctamente${assignedId ? ` (ID: ${assignedId})` : ''}.`
+          ? t('socios.exito.creado', { id: assignedId })
+          : t('socios.exito.actualizado', { id: assignedId })
       );
 
       const reloadTasks: Promise<unknown>[] = [];
@@ -439,7 +439,7 @@ export function useSocioModals({
       <Modal
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-        title={detailData?.socio.nombres || 'Ficha del Socio'}
+        title={detailData?.socio.nombres || t('socios.detalle.tituloDefecto')}
         subtitle={
           detailData ? `${detailData.socio.posicion} · ${detailData.socio.rama}` : undefined
         }
@@ -451,7 +451,7 @@ export function useSocioModals({
               onClick={() => setDetailOpen(false)}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
             >
-              Cerrar
+              {t('mensajesGenerales.boton.cerrar')}
             </button>
             {canEditDetail && (
               <button
@@ -460,14 +460,16 @@ export function useSocioModals({
                 className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-md inline-flex items-center gap-2 cursor-pointer"
               >
                 <UserCheck className="w-4 h-4" />
-                <span>Editar Socio</span>
+                <span>{t('socios.detalle.botonEditar')}</span>
               </button>
             )}
           </>
         }
       >
         {detailLoading ? (
-          <div className="py-8 text-sm text-[#5B6860] text-center">Cargando ficha...</div>
+          <div className="py-8 text-sm text-[#5B6860] text-center">
+            {t('socios.detalle.cargando')}
+          </div>
         ) : detailError ? (
           <ErrorBanner
             message={detailError}
@@ -485,8 +487,8 @@ export function useSocioModals({
       <Modal
         open={formOpen}
         onClose={() => !saving && setFormOpen(false)}
-        title={editingId ? 'Editar Socio' : 'Nuevo Socio'}
-        subtitle="Completá los datos personales del socio y sus responsables."
+        title={editingId ? t('socios.form.tituloEditar') : t('socios.form.tituloNuevo')}
+        subtitle={t('socios.form.subtitulo')}
         size="xl"
         footer={
           <>
@@ -496,7 +498,7 @@ export function useSocioModals({
               onClick={() => setFormOpen(false)}
               className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-50 rounded-md cursor-pointer"
             >
-              Cancelar
+              {t('mensajesGenerales.boton.cancelar')}
             </button>
             <button
               type="submit"
@@ -504,7 +506,7 @@ export function useSocioModals({
               disabled={saving}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >
-              {saving ? 'Guardando...' : 'Guardar Socio'}
+              {saving ? t('mensajesGenerales.boton.guardando') : t('socios.form.botonGuardar')}
             </button>
           </>
         }
@@ -514,12 +516,12 @@ export function useSocioModals({
 
           <section className="space-y-4">
             <h3 className="text-sm font-semibold text-[#18201B] border-b border-[#E5EAE5] pb-2">
-              Datos del socio
+              {t('socios.form.seccionSocio')}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <FormField
-                label="Nombres y Apellidos"
+                label={t('socios.form.labelNombres')}
                 htmlFor="socio-nombres"
                 required
                 error={errFor('nombres')}
@@ -535,11 +537,11 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="DNI"
+                label={t('socios.form.labelDni')}
                 htmlFor="socio-dni"
                 required
                 error={errFor('dni')}
-                helpText="Solo dígitos, de 6 a 8."
+                helpText={t('socios.form.ayudaDni')}
               >
                 <TextInput
                   id="socio-dni"
@@ -557,7 +559,7 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="Fecha de nacimiento"
+                label={t('socios.form.labelFechaNac')}
                 htmlFor="socio-fnac"
                 required
                 error={errFor('fechaNacimiento')}
@@ -575,7 +577,7 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="Posición"
+                label={t('socios.form.labelPosicion')}
                 htmlFor="socio-posicion"
                 required
                 error={errFor('posicion')}
@@ -587,7 +589,7 @@ export function useSocioModals({
                   hasError={Boolean(errFor('posicion'))}
                   disabled={saving}
                 >
-                  <option value="">Seleccionar...</option>
+                  <option value="">{t('mensajesGenerales.select.seleccionar')}</option>
                   {(lists?.posiciones ?? []).map((pos) => (
                     <option key={pos} value={pos}>
                       {pos}
@@ -597,7 +599,7 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="Rama"
+                label={t('socios.form.labelRama')}
                 htmlFor="socio-rama"
                 required
                 error={errFor('rama')}
@@ -609,7 +611,7 @@ export function useSocioModals({
                   hasError={Boolean(errFor('rama'))}
                   disabled={saving}
                 >
-                  <option value="">Seleccionar...</option>
+                  <option value="">{t('mensajesGenerales.select.seleccionar')}</option>
                   {(lists?.ramas ?? []).map((rama) => (
                     <option key={rama} value={rama}>
                       {rama}
@@ -619,7 +621,7 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="Unidad"
+                label={t('socios.form.labelUnidad')}
                 htmlFor="socio-unidad"
                 required={isBeneficiario}
                 error={errFor('unidad')}
@@ -631,7 +633,7 @@ export function useSocioModals({
                   hasError={Boolean(errFor('unidad'))}
                   disabled={saving}
                 >
-                  <option value="">Seleccionar...</option>
+                  <option value="">{t('mensajesGenerales.select.seleccionar')}</option>
                   {availableUnidades.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.nombre}
@@ -641,7 +643,7 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="Activo"
+                label={t('socios.form.labelActivo')}
                 htmlFor="socio-activo"
                 required
                 error={errFor('activo')}
@@ -661,7 +663,7 @@ export function useSocioModals({
               </FormField>
 
               <FormField
-                label="Seguro"
+                label={t('socios.form.labelSeguro')}
                 htmlFor="socio-seguro"
                 required
                 error={errFor('seguro')}
@@ -686,10 +688,10 @@ export function useSocioModals({
 
               {socioForm.seguro === 'Sí' && (
                 <FormField
-                  label="Número Seguro"
+                  label={t('socios.form.labelNumSeguro')}
                   htmlFor="socio-numseg"
                   error={errFor('numeroSeguro')}
-                  helpText="Opcional, solo dígitos."
+                  helpText={t('socios.form.ayudaNumSeguro')}
                 >
                   <TextInput
                     id="socio-numseg"
@@ -713,7 +715,9 @@ export function useSocioModals({
             <div className="border-b border-[#E5EAE5] pb-2 flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1">
                 <h3 className="text-sm font-semibold text-[#18201B]">
-                  {isAdultOrDir ? 'Contacto de emergencia' : 'Responsables'}
+                  {isAdultOrDir
+                    ? t('socios.form.seccionContacto')
+                    : t('socios.form.seccionResp')}
                 </h3>
                 <p className="text-xs text-[#55635A] leading-relaxed">
                   {t('socios.ayudaResponsables')}
@@ -727,7 +731,7 @@ export function useSocioModals({
                   className="min-h-[38px] px-3 py-1.5 text-xs font-semibold bg-white border border-[#CBD3CC] text-[#1B5E3F] hover:bg-[#F3F5F3] rounded-md inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Agregar contacto de emergencia</span>
+                  <span>{t('socios.form.botonAgregarContacto')}</span>
                 </button>
               )}
             </div>
@@ -737,7 +741,9 @@ export function useSocioModals({
             {respList.length === 0 ? (
               <div className="bg-[#FAFBF9] border border-dashed border-[#CBD3CC] rounded-lg px-4 py-5 text-xs text-[#55635A] flex flex-wrap items-center justify-between gap-3">
                 <span>
-                  Sin contacto de emergencia cargado (opcional para {socioForm.posicion || 'adultos'}).
+                  {t('socios.form.sinContacto', {
+                    posicion: socioForm.posicion || 'adultos',
+                  })}
                 </span>
               </div>
             ) : (
@@ -755,7 +761,9 @@ export function useSocioModals({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-semibold text-[#1B5E3F]">
-                        {isAdultOrDir ? 'Contacto de emergencia' : `Responsable ${idx + 1}`}
+                        {isAdultOrDir
+                          ? t('socios.form.seccionContacto')
+                          : t('socios.form.respNumero', { numero: idx + 1 })}
                       </div>
                       {!isBeneficiario && (
                         <button
@@ -765,14 +773,14 @@ export function useSocioModals({
                           className="text-xs font-medium text-[#B91C1C] hover:underline inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Quitar contacto</span>
+                          <span>{t('socios.form.botonQuitarContacto')}</span>
                         </button>
                       )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                       <FormField
-                        label="Rol"
+                        label={t('socios.form.labelRol')}
                         htmlFor={`resp-${idx}-rol`}
                         required
                         error={fieldErrors[`responsables.${idx}.rol`]}
@@ -784,7 +792,7 @@ export function useSocioModals({
                           hasError={Boolean(fieldErrors[`responsables.${idx}.rol`])}
                           disabled={saving}
                         >
-                          <option value="">Seleccionar...</option>
+                          <option value="">{t('mensajesGenerales.select.seleccionar')}</option>
                           {(lists?.rolesFamilia ?? []).map((rol) => (
                             <option key={rol} value={rol}>
                               {rol}
@@ -794,7 +802,7 @@ export function useSocioModals({
                       </FormField>
 
                       <FormField
-                        label="Nombres y Apellidos"
+                        label={t('socios.form.labelNombres')}
                         htmlFor={`resp-${idx}-nombres`}
                         required
                         error={fieldErrors[`responsables.${idx}.nombres`]}
@@ -810,11 +818,11 @@ export function useSocioModals({
                       </FormField>
 
                       <FormField
-                        label="DNI"
+                        label={t('socios.form.labelDni')}
                         htmlFor={`resp-${idx}-dni`}
                         required
                         error={fieldErrors[`responsables.${idx}.dni`]}
-                        helpText="Solo dígitos, de 6 a 8."
+                        helpText={t('socios.form.ayudaDni')}
                       >
                         <TextInput
                           id={`resp-${idx}-dni`}
@@ -829,11 +837,11 @@ export function useSocioModals({
                       </FormField>
 
                       <FormField
-                        label="Teléfono"
+                        label={t('socios.form.labelTel')}
                         htmlFor={`resp-${idx}-tel`}
                         required
                         error={fieldErrors[`responsables.${idx}.telefono`]}
-                        helpText="10 dígitos sin 0 ni 15 (ej: 1154829103)."
+                        helpText={t('socios.form.ayudaTelefono')}
                       >
                         <TextInput
                           id={`resp-${idx}-tel`}
@@ -848,7 +856,7 @@ export function useSocioModals({
                       </FormField>
 
                       <FormField
-                        label="Dirección"
+                        label={t('socios.form.labelDir')}
                         htmlFor={`resp-${idx}-dir`}
                         required
                         error={fieldErrors[`responsables.${idx}.direccion`]}
@@ -863,7 +871,7 @@ export function useSocioModals({
                       </FormField>
 
                       <FormField
-                        label="Localidad"
+                        label={t('socios.form.labelLoc')}
                         htmlFor={`resp-${idx}-loc`}
                         required
                         error={fieldErrors[`responsables.${idx}.localidad`]}
@@ -878,7 +886,7 @@ export function useSocioModals({
                       </FormField>
 
                       <FormField
-                        label="Responsable Único"
+                        label={t('socios.form.labelRespUnico')}
                         htmlFor={`resp-${idx}-unico`}
                         required
                         error={fieldErrors[`responsables.${idx}.responsableUnico`]}
@@ -908,7 +916,7 @@ export function useSocioModals({
 
                       {(showSeparados || isAdultOrDir) && (
                         <FormField
-                          label="Responsables Separados"
+                          label={t('socios.form.labelRespSep')}
                           htmlFor={`resp-${idx}-sep`}
                           required
                           error={fieldErrors[`responsables.${idx}.responsablesSeparados`]}

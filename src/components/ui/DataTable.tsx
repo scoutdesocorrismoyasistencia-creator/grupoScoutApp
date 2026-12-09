@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { ErrorBanner } from './FormControls';
+import { useAuth } from '../../context/AuthContext';
 
 export interface TableColumn<T> {
   key: string;
@@ -56,19 +57,25 @@ export function DataTable<T>({
   columns,
   getRowKey,
   actions = [],
-  searchPlaceholder = 'Buscar...',
+  searchPlaceholder,
   getSearchText,
   loading = false,
   error = null,
   onRetry,
-  emptyTitle = 'No hay registros para mostrar',
-  emptyDescription = 'Probá ajustando los filtros o el período seleccionado.',
+  emptyTitle,
+  emptyDescription,
   emptyAction,
   toolbarExtra,
   renderBeforeControls,
   renderMobileCard,
   initialSort = null,
 }: DataTableProps<T>) {
+  const { t } = useAuth();
+  const effectiveSearchPlaceholder =
+    searchPlaceholder ?? t('mensajesGenerales.tabla.buscar');
+  const effectiveEmptyTitle = emptyTitle ?? t('mensajesGenerales.tabla.vacioTitulo');
+  const effectiveEmptyDescription =
+    emptyDescription ?? t('mensajesGenerales.tabla.vacioDesc');
   const [search, setSearch] = useState('');
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
   const [sortState, setSortState] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(
@@ -188,15 +195,15 @@ export function DataTable<T>({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
+            placeholder={effectiveSearchPlaceholder}
+            aria-label={effectiveSearchPlaceholder}
             className="w-full min-h-[42px] pl-9 pr-8 py-2 text-sm bg-white border border-[#CBD3CC] rounded-md text-[#18201B] placeholder:text-[#78857C] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E3F]"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
-              aria-label="Limpiar búsqueda"
+              aria-label={t('mensajesGenerales.tabla.limpiarBusqueda')}
               className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#66736A] hover:text-[#18201B] cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -211,7 +218,13 @@ export function DataTable<T>({
             className="md:hidden inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#2A352E] rounded-md hover:bg-[#F3F5F3] cursor-pointer whitespace-nowrap"
           >
             <Filter className="w-3.5 h-3.5" />
-            <span>Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            <span>
+              {activeFilterCount > 0
+                ? t('mensajesGenerales.boton.filtrosCantidad', {
+                    cantidad: activeFilterCount,
+                  })
+                : t('mensajesGenerales.boton.filtros')}
+            </span>
           </button>
 
           {(activeFilterCount > 0 || search || sortState) && (
@@ -221,7 +234,7 @@ export function DataTable<T>({
               className="inline-flex items-center gap-1.5 min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#55635A] rounded-md hover:text-[#18201B] hover:bg-[#F3F5F3] cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" />
-              <span>Limpiar filtros</span>
+              <span>{t('mensajesGenerales.boton.limpiarFiltros')}</span>
             </button>
           )}
 
@@ -232,7 +245,9 @@ export function DataTable<T>({
       {/* Mobile filters & sort drawer */}
       {showMobileFilters && (
         <div className="md:hidden bg-white border border-[#DCE2DC] rounded-lg p-3 space-y-2.5">
-          <div className="text-xs font-semibold text-[#2A352E]">Filtrar por columna</div>
+          <div className="text-xs font-semibold text-[#2A352E]">
+            {t('mensajesGenerales.tabla.filtrarColumna')}
+          </div>
           <div className="grid grid-cols-1 gap-2">
             {columns
               .filter((c) => c.filterable !== false)
@@ -246,7 +261,7 @@ export function DataTable<T>({
                     }
                     className="min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded-md text-[#18201B]"
                   >
-                    <option value="">Todos</option>
+                    <option value="">{t('mensajesGenerales.tabla.todos')}</option>
                     {(columnOptions[col.key] ?? []).map((opt) => (
                       <option key={opt} value={opt}>
                         {opt}
@@ -257,7 +272,9 @@ export function DataTable<T>({
               ))}
           </div>
           <div className="pt-2 border-t border-[#E5EAE5] flex flex-col gap-1">
-            <label className="text-xs text-[#55635A]">Ordenar por</label>
+            <label className="text-xs text-[#55635A]">
+              {t('mensajesGenerales.tabla.ordenarPor')}
+            </label>
             <div className="flex gap-2">
               <select
                 value={sortState?.key ?? ''}
@@ -268,7 +285,7 @@ export function DataTable<T>({
                 }
                 className="flex-1 min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded-md"
               >
-                <option value="">Sin orden</option>
+                <option value="">{t('mensajesGenerales.tabla.sinOrden')}</option>
                 {columns
                   .filter((c) => c.sortable !== false)
                   .map((col) => (
@@ -312,8 +329,10 @@ export function DataTable<T>({
         </div>
       ) : processedData.length === 0 ? (
         <div className="bg-white border border-[#DCE2DC] rounded-lg px-6 py-10 text-center space-y-2">
-          <p className="text-sm font-semibold text-[#18201B]">{emptyTitle}</p>
-          <p className="text-xs text-[#5B6860] max-w-md mx-auto">{emptyDescription}</p>
+          <p className="text-sm font-semibold text-[#18201B]">{effectiveEmptyTitle}</p>
+          <p className="text-xs text-[#5B6860] max-w-md mx-auto">
+            {effectiveEmptyDescription}
+          </p>
           {emptyAction && <div className="pt-2">{emptyAction}</div>}
         </div>
       ) : (
@@ -363,7 +382,9 @@ export function DataTable<T>({
 
                             {col.filterable !== false && (
                               <select
-                                aria-label={`Filtrar por ${col.header}`}
+                                aria-label={t('mensajesGenerales.tabla.filtrarPor', {
+                                  columna: col.header,
+                                })}
                                 value={columnFilters[col.key] ?? ''}
                                 onChange={(e) =>
                                   setColumnFilters((prev) => ({
@@ -373,7 +394,7 @@ export function DataTable<T>({
                                 }
                                 className="w-full min-w-[78px] max-w-[160px] h-7 px-1.5 text-[11px] font-normal bg-white border border-[#D4DCD5] rounded text-[#2A352E] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#1B5E3F]"
                               >
-                                <option value="">Todos</option>
+                                <option value="">{t('mensajesGenerales.tabla.todos')}</option>
                                 {(columnOptions[col.key] ?? []).map((opt) => (
                                   <option key={opt} value={opt}>
                                     {opt}
@@ -386,7 +407,10 @@ export function DataTable<T>({
                       );
                     })}
                     {hasActionsColumn && (
-                      <th className="w-12 px-2 py-2.5" aria-label="Acciones" />
+                      <th
+                        className="w-12 px-2 py-2.5"
+                        aria-label={t('mensajesGenerales.tabla.acciones')}
+                      />
                     )}
                   </tr>
                 </thead>
@@ -424,7 +448,7 @@ export function DataTable<T>({
                               <div className="inline-block relative">
                                 <button
                                   type="button"
-                                  aria-label="Abrir acciones de la fila"
+                                  aria-label={t('mensajesGenerales.tabla.abrirAcciones')}
                                   aria-expanded={isMenuOpen}
                                   onClick={() =>
                                     setOpenMenuKey(isMenuOpen ? null : rowKey)
@@ -484,7 +508,7 @@ export function DataTable<T>({
                   <div className="relative shrink-0">
                     <button
                       type="button"
-                      aria-label="Abrir acciones"
+                      aria-label={t('mensajesGenerales.tabla.abrirAcciones')}
                       aria-expanded={isMenuOpen}
                       onClick={() => setOpenMenuKey(isMenuOpen ? null : rowKey)}
                       className="min-h-[44px] min-w-[44px] -mr-1.5 -mt-1.5 inline-flex items-center justify-center rounded-md text-[#55635A] hover:text-[#18201B] hover:bg-[#F2F4F2] cursor-pointer"
@@ -576,7 +600,10 @@ export function DataTable<T>({
 
           <div className="text-xs text-[#5B6860] tabular-nums flex items-center justify-between px-0.5">
             <span>
-              Mostrando {processedData.length} de {data.length} registros
+              {t('mensajesGenerales.tabla.resumen', {
+                mostrados: processedData.length,
+                total: data.length,
+              })}
             </span>
           </div>
         </>

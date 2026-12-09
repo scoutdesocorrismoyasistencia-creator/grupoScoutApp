@@ -2030,6 +2030,23 @@ export async function mockCall(action: string, params: Record<string, unknown> =
       return MOCK_HISTORICO[modulo] ?? MOCK_HISTORICO.socios;
     }
 
+    case 'saveConfigTextos': {
+      if (!session.permisos.configuracion.editar) {
+        throw new ApiError({ code: 'FORBIDDEN', message: 'No tenés permisos para editar la configuración.' });
+      }
+      const cambios = Array.isArray(params.cambios)
+        ? (params.cambios as { clave: string; texto: string }[])
+        : [];
+      return { guardados: cambios.length };
+    }
+
+    case 'listConfigRegistro': {
+      if (!session.permisos.configuracion.ver) {
+        throw new ApiError({ code: 'FORBIDDEN', message: 'No tenés permisos para ver el registro de cambios.' });
+      }
+      return { filas: [], total: 0 };
+    }
+
     default:
       throw new ApiError({ code: 'SERVER', message: `Acción desconocida: ${action}` });
   }

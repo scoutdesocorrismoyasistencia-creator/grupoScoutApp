@@ -2,9 +2,11 @@ import React from 'react';
 import {
   CalendarCheck,
   Contact,
+  Eye,
   Home,
   Layers,
   LogOut,
+  Settings,
   Shield,
   Users,
 } from 'lucide-react';
@@ -29,7 +31,7 @@ export const Layout: React.FC<LayoutProps> = ({
   onNavigate,
   children,
 }) => {
-  const { session, logout, t } = useAuth();
+  const { session, logout, previewActive, setPreviewActive, t } = useAuth();
   if (!session) return null;
 
   const allNavItems: NavItem[] = [
@@ -59,6 +61,12 @@ export const Layout: React.FC<LayoutProps> = ({
       visible: session.permisos.asistencias.ver,
     },
     { id: 'usuarios', label: t('nav.usuarios'), icon: Shield, visible: true },
+    {
+      id: 'configuracion',
+      label: t('nav.configuracion'),
+      icon: Settings,
+      visible: session.permisos.configuracion.ver,
+    },
   ];
   const navItems = allNavItems.filter((item) => item.visible);
 
@@ -70,7 +78,7 @@ export const Layout: React.FC<LayoutProps> = ({
           <div className="flex items-center gap-3">
             <img
               src="logo-grupo.png"
-              alt={'Escudo del Grupo Scout N°\u00A015'}
+              alt={t('app.logoAlt')}
               className="h-11 w-auto object-contain shrink-0"
             />
             <span className="text-base font-bold tracking-tight text-[#18201B] leading-snug">
@@ -82,7 +90,7 @@ export const Layout: React.FC<LayoutProps> = ({
           </p>
         </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-1" aria-label="Navegación principal">
+        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label={t('nav.ariaPrincipal')}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = currentPage === item.id;
@@ -121,7 +129,7 @@ export const Layout: React.FC<LayoutProps> = ({
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src="logo-grupo.png"
-            alt={'Escudo del Grupo Scout N°\u00A015'}
+            alt={t('app.logoAlt')}
             className="h-11 w-auto object-contain shrink-0"
           />
           <span className="text-sm font-bold text-[#18201B] leading-tight">
@@ -140,7 +148,37 @@ export const Layout: React.FC<LayoutProps> = ({
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 md:pl-60 lg:pl-64 pb-20 md:pb-8">
+      <main className="flex-1 md:pl-60 lg:pl-64 pb-24 md:pb-12">
+        {previewActive && session.permisos.configuracion.ver && (
+          <div
+            role="status"
+            className="sticky top-14 md:top-0 z-20 bg-[#FFFBEB] border-b border-[#FCD34D] text-[#92400E] px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm"
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <Eye className="w-4 h-4 shrink-0 text-[#D97706]" />
+              <span>Vista previa: los cambios todavía no están guardados</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {currentPage !== 'configuracion' && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('configuracion')}
+                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-[#F59E0B]/50 text-[#92400E] hover:bg-[#FEF3C7] rounded transition-colors cursor-pointer"
+                >
+                  Volver a Configuración
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setPreviewActive(false)}
+                className="px-2.5 py-1 text-xs font-medium bg-white border border-[#F59E0B]/50 text-[#92400E] hover:bg-[#FEF3C7] rounded transition-colors cursor-pointer"
+              >
+                Desactivar vista previa
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           {children}
         </div>
@@ -148,24 +186,24 @@ export const Layout: React.FC<LayoutProps> = ({
 
       {/* Mobile Bottom Navigation */}
       <nav
-        aria-label="Navegación móvil"
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-[#DCE2DC] h-14 flex items-center justify-around px-1"
+        aria-label={t('nav.ariaMovil')}
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-[#DCE2DC] h-14 flex items-center justify-around px-1 overflow-x-auto"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = currentPage === item.id;
           return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                className={`flex-1 min-w-0 min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
-                  active ? 'text-[#1B5E3F]' : 'text-[#5B6860]'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate max-w-full">{item.label}</span>
-              </button>
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onNavigate(item.id)}
+              className={`flex-1 min-w-[48px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-0.5 text-[10px] sm:text-[11px] font-medium transition-colors cursor-pointer ${
+                active ? 'text-[#1B5E3F]' : 'text-[#5B6860]'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate max-w-full">{item.label}</span>
+            </button>
           );
         })}
       </nav>

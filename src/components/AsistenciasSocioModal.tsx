@@ -37,7 +37,7 @@ const AsistenciasSocioModalBody: React.FC<{
   idSocio: string;
   rama: string;
 }> = ({ idSocio, rama }) => {
-  const { lists } = useAuth();
+  const { lists, t } = useAuth();
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
@@ -89,51 +89,67 @@ const AsistenciasSocioModalBody: React.FC<{
 
   const summaryItems: StatItem[] = useMemo(
     () => [
-      { label: 'Presentes', value: data?.resumen.presentes ?? '—', emphasis: true },
-      { label: 'Justificados', value: data?.resumen.justificados ?? '—' },
-      { label: 'Ausentes', value: data?.resumen.ausentes ?? '—' },
-      { label: 'Sin registro', value: data?.resumen.sinRegistro ?? '—' },
-      { label: 'Total', value: data?.resumen.total ?? '—' },
+      {
+        label: t('asistencias.detalleSocio.resumenPresentes'),
+        value: data?.resumen.presentes ?? '—',
+        emphasis: true,
+      },
+      {
+        label: t('asistencias.detalleSocio.resumenJustificados'),
+        value: data?.resumen.justificados ?? '—',
+      },
+      {
+        label: t('asistencias.detalleSocio.resumenAusentes'),
+        value: data?.resumen.ausentes ?? '—',
+      },
+      {
+        label: t('asistencias.detalleSocio.resumenSinRegistro'),
+        value: data?.resumen.sinRegistro ?? '—',
+      },
+      {
+        label: t('asistencias.detalleSocio.resumenTotal'),
+        value: data?.resumen.total ?? '—',
+      },
     ],
-    [data]
+    [data, t]
   );
 
   const columns: TableColumn<AsistenciaSocioActividadItem>[] = useMemo(
     () => [
       {
         key: 'fecha',
-        header: 'Fecha',
+        header: t('asistencias.detalleSocio.colFecha'),
         accessor: (r) => formatDateDisplay(r.fecha),
         sortAccessor: (r) => r.fecha || '',
         tabular: true,
       },
       {
         key: 'tipo',
-        header: 'Tipo de actividad',
+        header: t('asistencias.detalleSocio.colTipo'),
         accessor: (r) => r.tipo || '—',
       },
       {
         key: 'detalle',
-        header: 'Detalle',
+        header: t('asistencias.detalleSocio.colDetalle'),
         accessor: (r) => r.detalle || '—',
       },
       {
         key: 'unidad',
-        header: 'Unidad',
+        header: t('asistencias.detalleSocio.colUnidad'),
         accessor: (r) => resolveOptionName(lists?.unidades, r.unidad),
       },
       {
         key: 'estado',
-        header: 'Estado',
-        accessor: (r) => r.estado || 'Sin registro',
+        header: t('asistencias.detalleSocio.colEstado'),
+        accessor: (r) => r.estado || t('asistencias.detalleSocio.sinRegistroVal'),
         render: (r) => (
           <span className={getEstadoLabelClass(r.estado)}>
-            {r.estado || 'Sin registro'}
+            {r.estado || t('asistencias.detalleSocio.sinRegistroVal')}
           </span>
         ),
       },
     ],
-    [lists]
+    [lists, t]
   );
 
   return (
@@ -141,14 +157,19 @@ const AsistenciasSocioModalBody: React.FC<{
       {data?.socio && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#55635A] bg-[#FAFBF9] border border-[#E5EAE5] rounded-lg px-3.5 py-2.5">
           <span>
-            Rama: <strong className="text-[#18201B]">{data.socio.rama}</strong> · Unidad:{' '}
+            {t('mensajesGenerales.filtro.rama')}:{' '}
+            <strong className="text-[#18201B]">{data.socio.rama}</strong> ·{' '}
+            {t('mensajesGenerales.filtro.unidad')}:{' '}
             <strong className="text-[#18201B]">
               {resolveOptionName(lists?.unidades, data.socio.unidad)}
             </strong>
           </span>
           {data.desde && data.hasta && (
             <span className="font-mono tabular-nums text-[#2A352E]">
-              Período: {formatDateDisplay(data.desde)} a {formatDateDisplay(data.hasta)}
+              {t('asistencias.detalleSocio.periodoRango', {
+                desde: formatDateDisplay(data.desde),
+                hasta: formatDateDisplay(data.hasta),
+              })}
             </span>
           )}
         </div>
@@ -156,7 +177,7 @@ const AsistenciasSocioModalBody: React.FC<{
 
       <div className="bg-[#FAFBF9] border border-[#DCE2DC] rounded-lg p-3.5 space-y-2">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-          <FormField label="Período desde" htmlFor="asoc-desde">
+          <FormField label={t('mensajesGenerales.filtro.desde')} htmlFor="asoc-desde">
             <TextInput
               id="asoc-desde"
               type="date"
@@ -166,7 +187,7 @@ const AsistenciasSocioModalBody: React.FC<{
             />
           </FormField>
 
-          <FormField label="Período hasta" htmlFor="asoc-hasta">
+          <FormField label={t('mensajesGenerales.filtro.hasta')} htmlFor="asoc-hasta">
             <TextInput
               id="asoc-hasta"
               type="date"
@@ -186,7 +207,7 @@ const AsistenciasSocioModalBody: React.FC<{
               }}
               className="min-h-[42px] px-4 py-2 text-xs font-semibold bg-white border border-[#CBD3CC] text-[#1B5E3F] hover:bg-[#F3F5F3] rounded-md transition-colors whitespace-nowrap cursor-pointer"
             >
-              Año actual
+              {t('asistencias.detalleSocio.anioActual')}
             </button>
           </div>
         </div>
@@ -212,9 +233,9 @@ const AsistenciasSocioModalBody: React.FC<{
             getRowKey={(r, idx) => r.idActividad || `${r.fecha}-${idx}`}
             loading={loading}
             initialSort={{ key: 'fecha', dir: 'desc' }}
-            searchPlaceholder="Buscar por tipo, detalle, unidad o estado..."
-            emptyTitle="Sin actividades en el período"
-            emptyDescription="No se encontraron actividades registradas para este socio en el período seleccionado."
+            searchPlaceholder={t('asistencias.detalleSocio.buscar')}
+            emptyTitle={t('asistencias.detalleSocio.vacioTitulo')}
+            emptyDescription={t('asistencias.detalleSocio.vacioDesc')}
             renderMobileCard={(row) => (
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -222,7 +243,7 @@ const AsistenciasSocioModalBody: React.FC<{
                     {formatDateDisplay(row.fecha)}
                   </span>
                   <span className={`text-xs ${getEstadoLabelClass(row.estado)}`}>
-                    {row.estado || 'Sin registro'}
+                    {row.estado || t('asistencias.detalleSocio.sinRegistroVal')}
                   </span>
                 </div>
                 <div className="text-sm font-semibold text-[#18201B]">
@@ -230,14 +251,15 @@ const AsistenciasSocioModalBody: React.FC<{
                 </div>
                 <div className="text-xs text-[#55635A] space-y-0.5">
                   <div>
-                    Unidad:{' '}
+                    {t('asistencias.detalleSocio.colUnidad')}:{' '}
                     <span className="text-[#18201B]">
                       {resolveOptionName(lists?.unidades, row.unidad)}
                     </span>
                   </div>
                   {row.detalle && (
                     <div>
-                      Detalle: <span className="text-[#18201B]">{row.detalle}</span>
+                      {t('asistencias.detalleSocio.colDetalle')}:{' '}
+                      <span className="text-[#18201B]">{row.detalle}</span>
                     </div>
                   )}
                 </div>
@@ -257,12 +279,15 @@ export const AsistenciasSocioModal: React.FC<AsistenciasSocioModalProps> = ({
   socioNombre,
   rama,
 }) => {
+  const { t } = useAuth();
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={`Asistencia de ${socioNombre || 'socio'}`}
-      subtitle="Detalle de asistencia por actividad en modo solo lectura."
+      title={t('asistencias.detalleSocio.titulo', {
+        nombre: socioNombre || t('asistencias.detalleSocio.nombreDefecto'),
+      })}
+      subtitle={t('asistencias.detalleSocio.subtitulo')}
       size="xl"
       footer={
         <button
@@ -270,7 +295,7 @@ export const AsistenciasSocioModal: React.FC<AsistenciasSocioModalProps> = ({
           onClick={onClose}
           className="min-h-[42px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
         >
-          Cerrar
+          {t('mensajesGenerales.boton.cerrar')}
         </button>
       }
     >
