@@ -10,6 +10,7 @@ import { call, registerNoAuthHandler, setAuthToken } from '../services/api';
 import { syncMockContext } from '../services/mockDb';
 import {
   ApiError,
+  type ConfigCampo,
   type ConfigResponse,
   type ListsData,
   type Session,
@@ -24,6 +25,7 @@ interface AuthContextValue {
   session: Session | null;
   lists: ListsData | null;
   configTextos: Record<string, string>;
+  configCampos: ConfigCampo[];
   draftEdits: Record<string, string>;
   previewActive: boolean;
   loading: boolean;
@@ -136,6 +138,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [lists, setLists] = useState<ListsData | null>(null);
   const [configTextos, setConfigTextos] = useState<Record<string, string>>({});
+  const [configCampos, setConfigCampos] = useState<ConfigCampo[]>([]);
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
   const [previewActive, setPreviewActiveState] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -147,6 +150,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(null);
     setLists(null);
     setConfigTextos({});
+    setConfigCampos([]);
     setDraftEdits({});
     setPreviewActiveState(false);
     setAuthError(errorMessage);
@@ -163,6 +167,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ]);
       syncMockContext(sess, lst);
       setConfigTextos(cfg?.textos ?? {});
+      setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
       setDraftEdits({});
       setPreviewActiveState(false);
       setLists(lst);
@@ -170,6 +175,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       syncMockContext(null, null);
       setConfigTextos({});
+      setConfigCampos([]);
       setDraftEdits({});
       setPreviewActiveState(false);
       setLists(null);
@@ -189,6 +195,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAuthToken(null);
         syncMockContext(null, null);
         setConfigTextos({});
+        setConfigCampos([]);
         setDraftEdits({});
         setPreviewActiveState(false);
         setLists(null);
@@ -233,6 +240,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       syncMockContext(null, null);
       setConfigTextos({});
+      setConfigCampos([]);
       setDraftEdits({});
       setPreviewActiveState(false);
     }
@@ -242,6 +250,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshConfig = useCallback(async () => {
     const cfg = await call<ConfigResponse>('getConfig', {});
     setConfigTextos(cfg?.textos ?? {});
+    setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
   }, []);
 
   const setPreviewActive = useCallback((active: boolean) => {
@@ -340,6 +349,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         lists,
         configTextos,
+        configCampos,
         draftEdits,
         previewActive,
         loading,

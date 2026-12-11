@@ -26,6 +26,7 @@ import {
   SwitchToggle,
 } from '../components/ui/FormControls';
 import { Modal } from '../components/ui/Modal';
+import { ConfigCamposTab } from '../components/ConfigCamposTab';
 
 const BATCH_LIMIT = 200;
 
@@ -53,7 +54,7 @@ export const ConfiguracionPage: React.FC = () => {
 
   const canEdit = Boolean(session?.permisos.configuracion.editar);
 
-  const [activeTab, setActiveTab] = useState<'textos' | 'registro'>('textos');
+  const [activeTab, setActiveTab] = useState<'textos' | 'campos' | 'registro'>('textos');
 
   // Textos tab state
   const [search, setSearch] = useState('');
@@ -382,7 +383,7 @@ export const ConfiguracionPage: React.FC = () => {
       <div
         role="tablist"
         aria-label="Secciones de Configuración"
-        className="inline-flex p-1 bg-[#EAEFEA] rounded-lg border border-[#DCE2DC]"
+        className="inline-flex flex-wrap p-1 bg-[#EAEFEA] rounded-lg border border-[#DCE2DC]"
       >
         <button
           type="button"
@@ -396,6 +397,19 @@ export const ConfiguracionPage: React.FC = () => {
           }`}
         >
           Textos
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'campos'}
+          onClick={() => setActiveTab('campos')}
+          className={`min-h-[38px] px-4 py-1.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'campos'
+              ? 'bg-white text-[#18201B] shadow-xs'
+              : 'text-[#55635A] hover:text-[#18201B]'
+          }`}
+        >
+          Campos adicionales
         </button>
         <button
           type="button"
@@ -764,6 +778,11 @@ export const ConfiguracionPage: React.FC = () => {
             </div>
           )}
         </div>
+      ) : activeTab === 'campos' ? (
+        <ConfigCamposTab
+          canEdit={canEdit}
+          onConfigMutated={() => setRegistroStale(true)}
+        />
       ) : (
         <div className="space-y-4">
           {registroData && registroData.total > registroData.filas.length && (

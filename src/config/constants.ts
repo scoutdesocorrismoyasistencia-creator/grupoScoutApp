@@ -32,6 +32,8 @@ export const REAL_ACTIONS: readonly string[] = [
   'getAsistenciasSocio',
   'saveConfigTextos',
   'listConfigRegistro',
+  'getConfigCampos',
+  'saveConfigCampo',
 ];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

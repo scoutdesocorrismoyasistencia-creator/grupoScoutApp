@@ -1,20 +1,27 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { useAuth } from '../context/AuthContext';
 import type { ResponsableRecord, SocioRecord } from '../types';
 import { calculateAge, formatDateDisplay, resolveOptionName } from '../utils/format';
+import { ExtraReadOnlySection, getCamposForTabla } from './ExtraFields';
 
 interface SocioConsultaViewProps {
   socio: SocioRecord;
   responsables: ResponsableRecord[];
+  extras?: Record<string, string>;
 }
 
 export const SocioConsultaView: React.FC<SocioConsultaViewProps> = ({
   socio,
   responsables,
+  extras,
 }) => {
-  const { lists, t } = useAuth();
+  const { lists, configCampos, t } = useAuth();
   const unidadNombre = resolveOptionName(lists?.unidades, socio.unidad);
   const edad = socio.edad ?? calculateAge(socio.fechaNacimiento);
+  const sociosCampos = useMemo(
+    () => getCamposForTabla(configCampos, 'socios'),
+    [configCampos]
+  );
 
   return (
     <div className="space-y-6">
@@ -71,6 +78,11 @@ export const SocioConsultaView: React.FC<SocioConsultaViewProps> = ({
             </div>
           )}
         </dl>
+        {extras !== undefined && sociosCampos.length > 0 && (
+          <div className="pt-2 border-t border-[#F1F4F1]">
+            <ExtraReadOnlySection campos={sociosCampos} extras={extras} />
+          </div>
+        )}
       </section>
 
       <section className="space-y-4">

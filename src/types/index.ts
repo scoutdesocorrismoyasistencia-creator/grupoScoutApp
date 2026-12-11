@@ -59,8 +59,66 @@ export interface Session {
   permisos: SessionPermisos;
 }
 
+export type ConfigCampoTabla = 'socios' | 'datosUnidad' | 'especialidades';
+
+export type ConfigCampoTipo =
+  | 'texto'
+  | 'textoLargo'
+  | 'numero'
+  | 'fecha'
+  | 'siNo'
+  | 'lista';
+
+export interface ConfigCampo {
+  id: string;
+  tabla: ConfigCampoTabla;
+  etiqueta: string;
+  tipo: ConfigCampoTipo;
+  obligatorio: boolean;
+  longitudMax?: number | null;
+  ayuda?: string;
+  visibleTabla: boolean;
+  visibleForm: boolean;
+  orden: number;
+  opciones?: string[];
+  columna?: string;
+  roles?: string[];
+  activo?: boolean;
+}
+
+export interface ConfigCampoTablaMeta {
+  clave: ConfigCampoTabla;
+  nombre: string;
+  hoja: string;
+  columnasLibres: string[];
+}
+
+export type ConfigCampoTipoMeta =
+  | ConfigCampoTipo
+  | {
+      clave?: ConfigCampoTipo;
+      id?: ConfigCampoTipo;
+      valor?: ConfigCampoTipo;
+      nombre?: string;
+      etiqueta?: string;
+      label?: string;
+    };
+
+export interface GetConfigCamposResponse {
+  campos: ConfigCampo[];
+  tablas: ConfigCampoTablaMeta[];
+  roles: RolOption[];
+  tipos: ConfigCampoTipoMeta[];
+  maximoPorTabla?: number;
+}
+
+export interface SaveConfigCampoResponse {
+  id: string;
+}
+
 export interface ConfigResponse {
   textos: Record<string, string>;
+  campos?: ConfigCampo[];
 }
 
 export interface UnidadOption {
@@ -151,6 +209,7 @@ export interface SocioSummary {
   edad: number;
   posicion: string;
   seguro: SiNo;
+  extras?: Record<string, string>;
 }
 
 export interface ListSociosResponse {
@@ -190,6 +249,7 @@ export interface ResponsableRecord {
 export interface SocioDetailResponse {
   socio: SocioRecord;
   responsables: ResponsableRecord[];
+  extras?: Record<string, string>;
   editable?: boolean;
 }
 
@@ -241,6 +301,7 @@ export interface DatosRamaItem {
   presentesSabados?: number | null;
   porcentaje: number | null;
   editable: boolean;
+  extras?: Record<string, string>;
 }
 
 export interface ListDatosRamaResponse {
@@ -282,6 +343,7 @@ export interface EspecialidadItem {
   fechaEntrega: string;
   observaciones: string;
   editable: boolean;
+  extras?: Record<string, string>;
 }
 
 export interface ListEspecialidadesResponse {

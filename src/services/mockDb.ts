@@ -1219,6 +1219,7 @@ export async function mockCall(action: string, params: Record<string, unknown> =
           'app.titulo': 'Grupo Scout N°\u00A015',
           'app.subtitulo': 'Gestión de Grupo',
         },
+        campos: [],
       };
       return cfg;
     }
@@ -2045,6 +2046,30 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         throw new ApiError({ code: 'FORBIDDEN', message: 'No tenés permisos para ver el registro de cambios.' });
       }
       return { filas: [], total: 0 };
+    }
+
+    case 'getConfigCampos': {
+      if (!session.permisos.configuracion.ver) {
+        throw new ApiError({ code: 'FORBIDDEN', message: 'No tenés permisos para ver la configuración de campos.' });
+      }
+      return {
+        campos: [],
+        tablas: [
+          { clave: 'socios', nombre: 'Socios', hoja: 'Base de Socios', columnasLibres: [] },
+          { clave: 'datosUnidad', nombre: 'Datos Unidad', hoja: 'Datos Unidad', columnasLibres: [] },
+          { clave: 'especialidades', nombre: 'Especialidades', hoja: 'Especialidades', columnasLibres: [] },
+        ],
+        roles: (runtimeLists ?? LISTS).roles.filter((r) => r.id !== 'DGT-005'),
+        tipos: ['texto', 'textoLargo', 'numero', 'fecha', 'siNo', 'lista'],
+        maximoPorTabla: 15,
+      };
+    }
+
+    case 'saveConfigCampo': {
+      if (!session.permisos.configuracion.editar) {
+        throw new ApiError({ code: 'FORBIDDEN', message: 'No tenés permisos para editar campos adicionales.' });
+      }
+      return { id: String(params.id || 'CMP-001') };
     }
 
     default:

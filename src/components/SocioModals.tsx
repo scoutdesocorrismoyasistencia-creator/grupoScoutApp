@@ -18,6 +18,13 @@ import {
 } from '../utils/format';
 import { ErrorBanner, FormField, SelectInput, TextInput } from './ui/FormControls';
 import { Modal } from './ui/Modal';
+import {
+  buildExtrasInitialState,
+  buildExtrasPayload,
+  ExtraFormFields,
+  getCamposForTabla,
+  validateExtrasClient,
+} from './ExtraFields';
 import { SocioConsultaView } from './SocioConsultaView';
 
 const emptySocio = (defaultRama = 'Lobatos', defaultUnidad = ''): SocioRecord => ({
@@ -63,7 +70,11 @@ export function useSocioModals({
   onSaved,
   readOnly = false,
 }: UseSocioModalsOptions = {}) {
-  const { session, lists, t } = useAuth();
+  const { session, lists, configCampos, t } = useAuth();
+  const sociosCampos = useMemo(
+    () => getCamposForTabla(configCampos, 'socios'),
+    [configCampos]
+  );
 
   // Detail modal
   const [detailOpen, setDetailOpen] = useState(false);
@@ -77,6 +88,7 @@ export function useSocioModals({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [socioForm, setSocioForm] = useState<SocioRecord>(() => emptySocio());
   const [respList, setRespList] = useState<ResponsableRecord[]>([emptyResponsable()]);
+  const [extrasForm, setExtrasForm] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -118,10 +130,11 @@ export function useSocioModals({
     setEditingId(null);
     setSocioForm(emptySocio(defaultRama, defaultUnidades[0]?.id ?? ''));
     setRespList([emptyResponsable('Sí', 'No aplica', defaultRol)]);
+    setExtrasForm(buildExtrasInitialState(sociosCampos, undefined));
     setFieldErrors({});
     setFormError(null);
     setFormOpen(true);
-  }, [lists]);
+  }, [lists, sociosCampos]);
 
   const openEditFromDetail = useCallback(() => {
     if (!detailData || readOnly || detailData.editable !== true) return;
@@ -155,11 +168,12 @@ export function useSocioModals({
     }
 
     setRespList(resps);
+    setExtrasForm(buildExtrasInitialState(sociosCampos, detailData.extras));
     setFieldErrors({});
     setFormError(null);
     setDetailOpen(false);
     setFormOpen(true);
-  }, [detailData, lists, readOnly]);
+  }, [detailData, lists, readOnly, sociosCampos]);
 
   const availableUnidades = useMemo(() => {
     if (!lists) return [];
@@ -330,6 +344,9 @@ export function useSocioModals({
       if (!r.localidad.trim()) errs[`responsables.${idx}.localidad`] = 'Ingresá la localidad.';
     });
 
+    const extraErrs = validateExtrasClient(sociosCampos, extrasForm);
+    Object.assign(errs, extraErrs);
+
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -389,6 +406,7 @@ export function useSocioModals({
         id: editingId,
         socio: socioPayload,
         responsables: responsablesPayload,
+        extras: buildExtrasPayload(sociosCampos, extrasForm),
       });
 
       const isCreate = editingId === null;
@@ -479,6 +497,7 @@ export function useSocioModals({
           <SocioConsultaView
             socio={detailData.socio}
             responsables={detailData.responsables}
+            extras={detailData.extras ?? {}}
           />
         ) : null}
       </Modal>
@@ -709,6 +728,18 @@ export function useSocioModals({
                 </FormField>
               )}
             </div>
+
+            <ExtraFormFields
+              campos={sociosCampos}
+              values={extrasForm}
+              onChange={(campoId, val) =>
+                setExtrasForm((prev) => ({ ...prev, [campoId]: val }))
+              }
+              fieldErrors={fieldErrors}
+              disabled={saving}
+              idPrefix="socio"
+              emptyOptionLabel={t('mensajesGenerales.select.seleccionar')}
+            />
           </section>
 
           <section className="space-y-4">

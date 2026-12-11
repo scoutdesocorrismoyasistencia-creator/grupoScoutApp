@@ -12,6 +12,7 @@ import { DataTable, type RowAction, type TableColumn } from '../components/ui/Da
 import { SuccessBanner } from '../components/ui/FormControls';
 import { HistoricoModal } from '../components/ui/HistoricoModal';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
+import { buildExtraTableColumns, getCamposForTabla } from '../components/ExtraFields';
 import { useSocioModals } from '../components/SocioModals';
 
 interface SociosPageProps {
@@ -23,7 +24,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   initialSocioId,
   onConsumeInitialSocio,
 }) => {
-  const { session, lists, t } = useAuth();
+  const { session, lists, configCampos, t } = useAuth();
   const [data, setData] = useState<ListSociosResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -127,8 +128,12 @@ export const SociosPage: React.FC<SociosPageProps> = ({
           </span>
         ),
       },
+      ...buildExtraTableColumns<SocioSummary>(
+        getCamposForTabla(configCampos, 'socios'),
+        (r) => r.extras
+      ),
     ],
-    [lists, t]
+    [lists, configCampos, t]
   );
 
   const canVerHistorico = session?.permisos.historico?.socios !== false;

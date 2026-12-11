@@ -41,9 +41,26 @@ import { HistoricoModal } from '../components/ui/HistoricoModal';
 import { Modal } from '../components/ui/Modal';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
 import { SocioConsultaView } from '../components/SocioConsultaView';
+import {
+  buildExtraTableColumns,
+  buildExtrasInitialState,
+  buildExtrasPayload,
+  ExtraFormFields,
+  ExtraReadOnlySection,
+  getCamposForTabla,
+  validateExtrasClient,
+} from '../components/ExtraFields';
 
 export const DatosRamasPage: React.FC = () => {
-  const { session, lists, t } = useAuth();
+  const { session, lists, configCampos, t } = useAuth();
+  const datosUnidadCampos = useMemo(
+    () => getCamposForTabla(configCampos, 'datosUnidad'),
+    [configCampos]
+  );
+  const espCampos = useMemo(
+    () => getCamposForTabla(configCampos, 'especialidades'),
+    [configCampos]
+  );
 
   const canDatosUnidad = Boolean(session?.permisos.datosUnidad.ver);
   const canEspecialidades = Boolean(session?.permisos.especialidades.ver);
@@ -99,6 +116,7 @@ export const DatosRamasPage: React.FC = () => {
     investidura: 'No',
     legajo: '',
   });
+  const [drExtras, setDrExtras] = useState<Record<string, string>>({});
   const [drFieldErrors, setDrFieldErrors] = useState<Record<string, string>>({});
   const [drSaveError, setDrSaveError] = useState<string | null>(null);
   const [drSaving, setDrSaving] = useState(false);
@@ -107,6 +125,10 @@ export const DatosRamasPage: React.FC = () => {
   const [espModalOpen, setEspModalOpen] = useState(false);
   const [espEditingId, setEspEditingId] = useState<string | null>(null);
   const [espReadOnly, setEspReadOnly] = useState(false);
+  const [espDetailSocioNombre, setEspDetailSocioNombre] = useState<string>('');
+  const [espDetailExtras, setEspDetailExtras] = useState<Record<string, string> | undefined>(
+    undefined
+  );
   const [espSocios, setEspSocios] = useState<SocioParaSelect[]>([]);
   const [espSociosLoading, setEspSociosLoading] = useState(false);
   const [espForm, setEspForm] = useState({
@@ -116,6 +138,7 @@ export const DatosRamasPage: React.FC = () => {
     fechaEntrega: todayISO(),
     observaciones: '',
   });
+  const [espExtras, setEspExtras] = useState<Record<string, string>>({});
   const [espFieldErrors, setEspFieldErrors] = useState<Record<string, string>>({});
   const [espSaveError, setEspSaveError] = useState<string | null>(null);
   const [espSaving, setEspSaving] = useState(false);
@@ -210,6 +233,7 @@ export const DatosRamasPage: React.FC = () => {
         investidura: reg.investidura || 'No',
         legajo: reg.legajo || '',
       });
+      setDrExtras(buildExtrasInitialState(datosUnidadCampos, reg.extras));
     } catch (err) {
       setDrError(
         err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del registro.'
@@ -217,7 +241,7 @@ export const DatosRamasPage: React.FC = () => {
     } finally {
       setDrLoading(false);
     }
-  }, []);
+  }, [datosUnidadCampos]);
 
   const canEditModal = Boolean(
     drDetail && (drDetail.editable ?? drDetail.registro.editable)
@@ -234,6 +258,7 @@ export const DatosRamasPage: React.FC = () => {
     if (drForm.legajo && !isValidUrl(drForm.legajo)) {
       errs.legajo = 'Ingresá una URL válida (https://...).';
     }
+    Object.assign(errs, validateExtrasClient(datosUnidadCampos, drExtras));
     if (Object.keys(errs).length > 0) {
       setDrFieldErrors(errs);
       return;
@@ -253,6 +278,7 @@ export const DatosRamasPage: React.FC = () => {
           lealtad: drForm.lealtad,
           investidura: drForm.investidura,
           legajo: drForm.legajo.trim(),
+          extras: buildExtrasPayload(datosUnidadCampos, drExtras),
         },
       });
       setDrModalOpen(false);
@@ -282,6 +308,8 @@ export const DatosRamasPage: React.FC = () => {
       if (existing) {
         setEspEditingId(existing.id);
         setEspReadOnly(isReadOnly);
+        setEspDetailSocioNombre(existing.nombres);
+        setEspDetailExtras(existing.extras);
         setEspForm({
           idSocio: existing.idSocio,
           area: existing.area,
@@ -289,10 +317,13 @@ export const DatosRamasPage: React.FC = () => {
           fechaEntrega: existing.fechaEntrega,
           observaciones: existing.observaciones,
         });
+        setEspExtras(buildExtrasInitialState(espCampos, existing.extras));
         setEspSocios([{ idSocio: existing.idSocio, nombres: existing.nombres }]);
       } else {
         setEspEditingId(null);
         setEspReadOnly(false);
+        setEspDetailSocioNombre('');
+        setEspDetailExtras(undefined);
         setEspSocios([]);
         setEspForm({
           idSocio: '',
@@ -301,6 +332,7 @@ export const DatosRamasPage: React.FC = () => {
           fechaEntrega: todayISO(),
           observaciones: '',
         });
+        setEspExtras(buildExtrasInitialState(espCampos, undefined));
       }
 
       if (!isReadOnly) {
@@ -331,7 +363,7 @@ export const DatosRamasPage: React.FC = () => {
         }
       }
     },
-    [lists, rama, unidad]
+    [lists, rama, unidad, espCampos]
   );
 
   const handleSaveEspecialidad = async (e: React.FormEvent) => {
@@ -344,6 +376,7 @@ export const DatosRamasPage: React.FC = () => {
     if (!espForm.especialidad.trim()) errs.especialidad = 'Ingresá la especialidad.';
     if (!espForm.fechaEntrega) errs.fechaEntrega = 'Seleccioná la fecha de entrega.';
     if (espForm.observaciones.length > 250) errs.observaciones = 'Máximo 250 caracteres.';
+    Object.assign(errs, validateExtrasClient(espCampos, espExtras));
     if (Object.keys(errs).length > 0) {
       setEspFieldErrors(errs);
       return;
@@ -358,6 +391,7 @@ export const DatosRamasPage: React.FC = () => {
         especialidad: espForm.especialidad.trim(),
         fechaEntrega: espForm.fechaEntrega,
         observaciones: espForm.observaciones.trim(),
+        extras: buildExtrasPayload(espCampos, espExtras),
       });
       setEspModalOpen(false);
       setSuccessMessage(
@@ -515,11 +549,12 @@ export const DatosRamasPage: React.FC = () => {
         accessor: (r) => formatPercentage(r.porcentaje),
         align: 'right',
         tabular: true,
-      }
+      },
+      ...buildExtraTableColumns<DatosRamaItem>(datosUnidadCampos, (r) => r.extras)
     );
 
     return cols;
-  }, [lists, hideLealtadInvestidura, t]);
+  }, [lists, hideLealtadInvestidura, datosUnidadCampos, t]);
 
   const datosUnidadActions: RowAction<DatosRamaItem>[] = useMemo(
     () => [
@@ -561,8 +596,9 @@ export const DatosRamasPage: React.FC = () => {
         header: t('datosRamas.esp.colObservaciones'),
         accessor: (r) => r.observaciones || '—',
       },
+      ...buildExtraTableColumns<EspecialidadItem>(espCampos, (r) => r.extras),
     ],
-    [t]
+    [espCampos, t]
   );
 
   const espActions: RowAction<EspecialidadItem>[] = useMemo(
@@ -1134,12 +1170,37 @@ export const DatosRamasPage: React.FC = () => {
                     </div>
                   </FormField>
                 </div>
+
+                <ExtraFormFields
+                  campos={datosUnidadCampos}
+                  values={drExtras}
+                  onChange={(campoId, val) =>
+                    setDrExtras((prev) => ({ ...prev, [campoId]: val }))
+                  }
+                  fieldErrors={drFieldErrors}
+                  disabled={!canEditModal || drSaving}
+                  idPrefix="dr"
+                  emptyOptionLabel={t('mensajesGenerales.select.seleccionar')}
+                />
               </form>
             ) : (
-              <SocioConsultaView
-                socio={drDetail.socio}
-                responsables={drDetail.responsables}
-              />
+              <div className="space-y-6">
+                <SocioConsultaView
+                  socio={drDetail.socio}
+                  responsables={drDetail.responsables}
+                />
+                {datosUnidadCampos.length > 0 && (
+                  <section className="space-y-3">
+                    <h3 className="text-sm font-semibold text-[#18201B] border-b border-[#E5EAE5] pb-2">
+                      {t('datosRamas.tab.datosUnidad')}
+                    </h3>
+                    <ExtraReadOnlySection
+                      campos={datosUnidadCampos}
+                      extras={drDetail.registro.extras}
+                    />
+                  </section>
+                )}
+              </div>
             )}
           </div>
         ) : null}
@@ -1184,113 +1245,174 @@ export const DatosRamasPage: React.FC = () => {
           </>
         }
       >
-        <form id="especialidad-form" onSubmit={handleSaveEspecialidad} className="space-y-4">
-          {espSaveError && <ErrorBanner message={espSaveError} />}
+        {espReadOnly ? (
+          <div className="space-y-4">
+            <dl className="space-y-3 text-sm">
+              <div>
+                <dt className="text-xs text-[#5B6860]">{t('datosRamas.esp.labelSocio')}</dt>
+                <dd className="font-medium text-[#18201B] mt-0.5">
+                  {espDetailSocioNombre || '—'}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#5B6860]">{t('datosRamas.esp.colArea')}</dt>
+                <dd className="text-[#18201B] mt-0.5">{espForm.area || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#5B6860]">
+                  {t('datosRamas.esp.colEspecialidad')}
+                </dt>
+                <dd className="text-[#18201B] mt-0.5">{espForm.especialidad || '—'}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#5B6860]">
+                  {t('datosRamas.esp.colFechaEntrega')}
+                </dt>
+                <dd className="font-mono tabular-nums text-[#18201B] mt-0.5">
+                  {formatDateDisplay(espForm.fechaEntrega)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[#5B6860]">
+                  {t('datosRamas.esp.labelObservaciones')}
+                </dt>
+                <dd className="text-[#18201B] mt-0.5 whitespace-pre-wrap">
+                  {espForm.observaciones || '—'}
+                </dd>
+              </div>
+            </dl>
+            {espCampos.length > 0 && (
+              <div className="pt-3 border-t border-[#E5EAE5]">
+                <ExtraReadOnlySection
+                  campos={espCampos}
+                  extras={espDetailExtras}
+                  layout="stack"
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          <form id="especialidad-form" onSubmit={handleSaveEspecialidad} className="space-y-4">
+            {espSaveError && <ErrorBanner message={espSaveError} />}
 
-          <FormField
-            label={t('datosRamas.esp.labelSocio')}
-            htmlFor="esp-socio"
-            required
-            error={espFieldErrors.idSocio}
-          >
-            <SelectInput
-              id="esp-socio"
-              value={espForm.idSocio}
-              onChange={(e) => setEspForm((p) => ({ ...p, idSocio: e.target.value }))}
-              hasError={Boolean(espFieldErrors.idSocio)}
-              disabled={espReadOnly || espSaving || espSociosLoading}
+            <FormField
+              label={t('datosRamas.esp.labelSocio')}
+              htmlFor="esp-socio"
+              required
+              error={espFieldErrors.idSocio}
             >
-              <option value="">
-                {espSociosLoading
-                  ? t('datosRamas.esp.cargandoSocios')
-                  : t('datosRamas.esp.seleccionarSocio')}
-              </option>
-              {espSocios.map((s) => (
-                <option key={s.idSocio} value={s.idSocio}>
-                  {s.nombres}
+              <SelectInput
+                id="esp-socio"
+                value={espForm.idSocio}
+                onChange={(e) => setEspForm((p) => ({ ...p, idSocio: e.target.value }))}
+                hasError={Boolean(espFieldErrors.idSocio)}
+                disabled={espSaving || espSociosLoading}
+              >
+                <option value="">
+                  {espSociosLoading
+                    ? t('datosRamas.esp.cargandoSocios')
+                    : t('datosRamas.esp.seleccionarSocio')}
                 </option>
-              ))}
-            </SelectInput>
-          </FormField>
+                {espSocios.map((s) => (
+                  <option key={s.idSocio} value={s.idSocio}>
+                    {s.nombres}
+                  </option>
+                ))}
+              </SelectInput>
+            </FormField>
 
-          <FormField
-            label={t('datosRamas.esp.colArea')}
-            htmlFor="esp-area"
-            required
-            error={espFieldErrors.area}
-          >
-            <SelectInput
-              id="esp-area"
-              value={espForm.area}
-              onChange={(e) => setEspForm((p) => ({ ...p, area: e.target.value }))}
-              hasError={Boolean(espFieldErrors.area)}
-              disabled={espReadOnly || espSaving}
+            <FormField
+              label={t('datosRamas.esp.colArea')}
+              htmlFor="esp-area"
+              required
+              error={espFieldErrors.area}
             >
-              <option value="">{t('datosRamas.esp.seleccionarArea')}</option>
-              {(lists?.areas ?? []).map((area) => (
-                <option key={area} value={area}>
-                  {area}
-                </option>
-              ))}
-            </SelectInput>
-          </FormField>
+              <SelectInput
+                id="esp-area"
+                value={espForm.area}
+                onChange={(e) => setEspForm((p) => ({ ...p, area: e.target.value }))}
+                hasError={Boolean(espFieldErrors.area)}
+                disabled={espSaving}
+              >
+                <option value="">{t('datosRamas.esp.seleccionarArea')}</option>
+                {(lists?.areas ?? []).map((area) => (
+                  <option key={area} value={area}>
+                    {area}
+                  </option>
+                ))}
+              </SelectInput>
+            </FormField>
 
-          <FormField
-            label={t('datosRamas.esp.colEspecialidad')}
-            htmlFor="esp-nombre"
-            required
-            error={espFieldErrors.especialidad}
-          >
-            <TextInput
-              id="esp-nombre"
-              value={espForm.especialidad}
-              onChange={(e) =>
-                setEspForm((p) => ({ ...p, especialidad: e.target.value }))
-              }
-              hasError={Boolean(espFieldErrors.especialidad)}
-              disabled={espReadOnly || espSaving}
-            />
-          </FormField>
+            <FormField
+              label={t('datosRamas.esp.colEspecialidad')}
+              htmlFor="esp-nombre"
+              required
+              error={espFieldErrors.especialidad}
+            >
+              <TextInput
+                id="esp-nombre"
+                value={espForm.especialidad}
+                onChange={(e) =>
+                  setEspForm((p) => ({ ...p, especialidad: e.target.value }))
+                }
+                hasError={Boolean(espFieldErrors.especialidad)}
+                disabled={espSaving}
+              />
+            </FormField>
 
-          <FormField
-            label={t('datosRamas.esp.colFechaEntrega')}
-            htmlFor="esp-fecha"
-            required
-            error={espFieldErrors.fechaEntrega}
-          >
-            <TextInput
-              id="esp-fecha"
-              type="date"
-              value={espForm.fechaEntrega}
-              onChange={(e) =>
-                setEspForm((p) => ({ ...p, fechaEntrega: e.target.value }))
-              }
-              hasError={Boolean(espFieldErrors.fechaEntrega)}
-              disabled={espReadOnly || espSaving}
-            />
-          </FormField>
+            <FormField
+              label={t('datosRamas.esp.colFechaEntrega')}
+              htmlFor="esp-fecha"
+              required
+              error={espFieldErrors.fechaEntrega}
+            >
+              <TextInput
+                id="esp-fecha"
+                type="date"
+                value={espForm.fechaEntrega}
+                onChange={(e) =>
+                  setEspForm((p) => ({ ...p, fechaEntrega: e.target.value }))
+                }
+                hasError={Boolean(espFieldErrors.fechaEntrega)}
+                disabled={espSaving}
+              />
+            </FormField>
 
-          <FormField
-            label={t('datosRamas.esp.labelObservaciones')}
-            htmlFor="esp-obs"
-            error={espFieldErrors.observaciones}
-            helpText={t('datosRamas.esp.contadorObs', {
-              cantidad: espForm.observaciones.length,
-            })}
-          >
-            <TextAreaInput
-              id="esp-obs"
-              rows={3}
-              maxLength={250}
-              value={espForm.observaciones}
-              onChange={(e) =>
-                setEspForm((p) => ({ ...p, observaciones: e.target.value }))
+            <FormField
+              label={t('datosRamas.esp.labelObservaciones')}
+              htmlFor="esp-obs"
+              error={espFieldErrors.observaciones}
+              helpText={t('datosRamas.esp.contadorObs', {
+                cantidad: espForm.observaciones.length,
+              })}
+            >
+              <TextAreaInput
+                id="esp-obs"
+                rows={3}
+                maxLength={250}
+                value={espForm.observaciones}
+                onChange={(e) =>
+                  setEspForm((p) => ({ ...p, observaciones: e.target.value }))
+                }
+                hasError={Boolean(espFieldErrors.observaciones)}
+                disabled={espSaving}
+              />
+            </FormField>
+
+            <ExtraFormFields
+              campos={espCampos}
+              values={espExtras}
+              onChange={(campoId, val) =>
+                setEspExtras((prev) => ({ ...prev, [campoId]: val }))
               }
-              hasError={Boolean(espFieldErrors.observaciones)}
-              disabled={espReadOnly || espSaving}
+              fieldErrors={espFieldErrors}
+              disabled={espSaving}
+              idPrefix="esp"
+              emptyOptionLabel={t('mensajesGenerales.select.seleccionar')}
+              layout="stack"
             />
-          </FormField>
-        </form>
+          </form>
+        )}
       </Modal>
 
       <HistoricoModal
