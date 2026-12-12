@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type SiNo,
@@ -37,8 +37,13 @@ function formatSocioOptionLabel(s: SocioParaSelect): string {
 
 export const UsuariosPage: React.FC = () => {
   const { session, lists, refreshSession, t } = useAuth();
-  const [users, setUsers] = useState<UsuarioItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [users, setUsers] = useState<UsuarioItem[]>(
+    () => getCached<UsuarioItem[]>('listUsuarios', {}) ?? []
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => getCached<UsuarioItem[]>('listUsuarios', {}) === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -84,11 +89,23 @@ export const UsuariosPage: React.FC = () => {
     [isCurrentAdminSistema]
   );
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
+  const fetchUsers = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh ? getCached<UsuarioItem[]>('listUsuarios', {}) : undefined;
+    if (cached !== undefined) {
+      setUsers(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await call<UsuarioItem[]>('listUsuarios', {});
+      const res = await call<UsuarioItem[]>('listUsuarios', {}, { forceRefresh });
       setUsers(res);
     } catch (err) {
       setError(
@@ -96,6 +113,7 @@ export const UsuariosPage: React.FC = () => {
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -349,16 +367,28 @@ export const UsuariosPage: React.FC = () => {
           <p className="text-sm text-[#55635A]">{t('usuarios.subtitulo')}</p>
         </div>
 
-        {canAceptar && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={openNewUser}
-            className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={loading || refreshing}
+            onClick={() => void fetchUsers(true)}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>{t('usuarios.boton.agregar')}</span>
+            <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
+            <span>Actualizar</span>
           </button>
-        )}
+
+          {canAceptar && (
+            <button
+              type="button"
+              onClick={openNewUser}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t('usuarios.boton.agregar')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {successMessage && (
@@ -375,7 +405,7 @@ export const UsuariosPage: React.FC = () => {
         actions={actions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchUsers()}
+        onRetry={() => void fetchUsers(true)}
         searchPlaceholder={t('usuarios.buscar')}
         emptyTitle={t('usuarios.vacio.titulo')}
         emptyDescription={t('usuarios.vacio.desc')}

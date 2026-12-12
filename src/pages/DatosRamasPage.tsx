@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ExternalLink, History, Plus } from 'lucide-react';
+import { ExternalLink, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type DatosRamaDetailResponse,
@@ -68,35 +68,58 @@ export const DatosRamasPage: React.FC = () => {
   const unidadTodas = Boolean(session?.alcance.unidadTodas);
   const canSelectUnidad = todasRamas || unidadTodas;
 
+  const initialTab: 'datosUnidad' | 'especialidades' = canDatosUnidad
+    ? 'datosUnidad'
+    : 'especialidades';
   const [activeTab, setActiveTab] = useState<'datosUnidad' | 'especialidades'>(
-    canDatosUnidad ? 'datosUnidad' : 'especialidades'
+    initialTab
   );
 
   // Common controls
-  const [rama, setRama] = useState<string>(
-    () => session?.alcance.rama || lists?.ramas[0] || ''
-  );
-  const [unidad, setUnidad] = useState<string>(() => {
-    if (canSelectUnidad) {
-      const u = session?.alcance.unidad ?? '';
-      return !u || isUnidadTodas(u, lists) ? '' : u;
-    }
-    return session?.alcance.unidad || '';
-  });
+  const initialRama = session?.alcance.rama || lists?.ramas[0] || '';
+  const initialUnidad = canSelectUnidad
+    ? !session?.alcance.unidad || isUnidadTodas(session?.alcance.unidad, lists)
+      ? ''
+      : session?.alcance.unidad
+    : session?.alcance.unidad || '';
+
+  const [rama, setRama] = useState<string>(initialRama);
+  const [unidad, setUnidad] = useState<string>(initialUnidad);
   const [activos, setActivos] = useState<boolean>(true);
   const [desde, setDesde] = useState<string>('');
   const [hasta, setHasta] = useState<string>('');
   const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const initialCacheParams = {
+    rama: initialRama,
+    unidad: initialUnidad,
+    activo: true,
+  };
+  const initialUnidadCached = canDatosUnidad
+    ? getCached<ListDatosRamaResponse>('listDatosRama', initialCacheParams)
+    : undefined;
+  const initialEspCached = canEspecialidades
+    ? getCached<ListEspecialidadesResponse>('listEspecialidades', initialCacheParams)
+    : undefined;
 
   // Datos Unidad state
-  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(null);
-  const [unidadLoading, setUnidadLoading] = useState(false);
+  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(
+    () => initialUnidadCached ?? null
+  );
+  const [unidadLoading, setUnidadLoading] = useState<boolean>(
+    () => initialTab === 'datosUnidad' && canDatosUnidad && initialUnidadCached === undefined
+  );
   const [unidadError, setUnidadError] = useState<string | null>(null);
 
   // Especialidades state
-  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(null);
-  const [espLoading, setEspLoading] = useState(false);
+  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(
+    () => initialEspCached ?? null
+  );
+  const [espLoading, setEspLoading] = useState<boolean>(
+    () => initialTab === 'especialidades' && canEspecialidades && initialEspCached === undefined
+  );
   const [espError, setEspError] = useState<string | null>(null);
 
   // Datos Unidad 2-tab Modal
@@ -157,7 +180,7 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchTabData = useCallback(async () => {
+  const fetchTabData = useCallback(async (forceRefresh = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -169,10 +192,26 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
 
     if (activeTab === 'datosUnidad' && canDatosUnidad) {
-      setUnidadLoading(true);
+      const cached = !forceRefresh
+        ? getCached<ListDatosRamaResponse>('listDatosRama', params)
+        : undefined;
+      if (cached !== undefined) {
+        setUnidadData(cached);
+        setUnidadLoading(false);
+        setUnidadError(null);
+        return;
+      }
+
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setUnidadLoading(true);
+      }
       setUnidadError(null);
       try {
-        const res = await call<ListDatosRamaResponse>('listDatosRama', params);
+        const res = await call<ListDatosRamaResponse>('listDatosRama', params, {
+          forceRefresh,
+        });
         setUnidadData(res);
       } catch (err) {
         if (err instanceof ApiError) {
@@ -183,12 +222,31 @@ export const DatosRamasPage: React.FC = () => {
         }
       } finally {
         setUnidadLoading(false);
+        setRefreshing(false);
       }
     } else if (activeTab === 'especialidades' && canEspecialidades) {
-      setEspLoading(true);
+      const cached = !forceRefresh
+        ? getCached<ListEspecialidadesResponse>('listEspecialidades', params)
+        : undefined;
+      if (cached !== undefined) {
+        setEspData(cached);
+        setEspLoading(false);
+        setEspError(null);
+        return;
+      }
+
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setEspLoading(true);
+      }
       setEspError(null);
       try {
-        const res = await call<ListEspecialidadesResponse>('listEspecialidades', params);
+        const res = await call<ListEspecialidadesResponse>(
+          'listEspecialidades',
+          params,
+          { forceRefresh }
+        );
         setEspData(res);
       } catch (err) {
         if (err instanceof ApiError) {
@@ -199,6 +257,7 @@ export const DatosRamasPage: React.FC = () => {
         }
       } finally {
         setEspLoading(false);
+        setRefreshing(false);
       }
     }
   }, [activeTab, rama, unidad, activos, desde, hasta, canDatosUnidad, canEspecialidades]);
@@ -652,6 +711,21 @@ export const DatosRamasPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
+            disabled={
+              refreshing ||
+              (activeTab === 'datosUnidad' ? unidadLoading : espLoading)
+            }
+            onClick={() => void fetchTabData(true)}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
+            />
+            <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setHistoricoOpen(true)}
             className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
@@ -837,7 +911,7 @@ export const DatosRamasPage: React.FC = () => {
           actions={datosUnidadActions}
           loading={unidadLoading}
           error={unidadError}
-          onRetry={() => void fetchTabData()}
+          onRetry={() => void fetchTabData(true)}
           searchPlaceholder={t('datosRamas.unidad.buscar')}
           emptyTitle={t('datosRamas.unidad.vacioTitulo')}
           emptyDescription={t('datosRamas.unidad.vacioDesc')}
@@ -855,7 +929,7 @@ export const DatosRamasPage: React.FC = () => {
           actions={espActions}
           loading={espLoading}
           error={espError}
-          onRetry={() => void fetchTabData()}
+          onRetry={() => void fetchTabData(true)}
           searchPlaceholder={t('datosRamas.esp.buscar')}
           emptyTitle={t('datosRamas.esp.vacioTitulo')}
           emptyDescription={t('datosRamas.esp.vacioDesc')}

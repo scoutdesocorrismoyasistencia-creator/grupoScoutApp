@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Phone } from 'lucide-react';
+import { Phone, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import { ApiError, type FamiliaItem, type ListFamiliasResponse } from '../types';
 import { resolveOptionName } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
@@ -10,15 +10,34 @@ import { useSocioModals } from '../components/SocioModals';
 
 export const DatosFamiliasPage: React.FC = () => {
   const { lists, t } = useAuth();
-  const [items, setItems] = useState<FamiliaItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<FamiliaItem[]>(
+    () => getCached<ListFamiliasResponse>('listFamilias', {})?.items ?? []
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => getCached<ListFamiliasResponse>('listFamilias', {}) === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchFamilias = useCallback(async () => {
-    setLoading(true);
+  const fetchFamilias = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh
+      ? getCached<ListFamiliasResponse>('listFamilias', {})
+      : undefined;
+    if (cached !== undefined) {
+      setItems(cached.items ?? []);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await call<ListFamiliasResponse>('listFamilias', {});
+      const res = await call<ListFamiliasResponse>('listFamilias', {}, { forceRefresh });
       setItems(res.items ?? []);
     } catch (err) {
       setError(
@@ -26,6 +45,7 @@ export const DatosFamiliasPage: React.FC = () => {
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -312,11 +332,23 @@ export const DatosFamiliasPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
-          {t('familias.titulo')}
-        </h1>
-        <p className="text-sm text-[#55635A]">{t('familias.subtitulo')}</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
+            {t('familias.titulo')}
+          </h1>
+          <p className="text-sm text-[#55635A]">{t('familias.subtitulo')}</p>
+        </div>
+
+        <button
+          type="button"
+          disabled={loading || refreshing}
+          onClick={() => void fetchFamilias(true)}
+          className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
+          <span>Actualizar</span>
+        </button>
       </div>
 
       {successMessage && (
@@ -330,7 +362,7 @@ export const DatosFamiliasPage: React.FC = () => {
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchFamilias()}
+        onRetry={() => void fetchFamilias(true)}
         searchPlaceholder={t('familias.buscar')}
         emptyTitle={t('familias.vacio.titulo')}
         emptyDescription={t('familias.vacio.desc')}

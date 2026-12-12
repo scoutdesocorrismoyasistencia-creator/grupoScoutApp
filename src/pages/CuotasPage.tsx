@@ -4,11 +4,12 @@ import {
   Ban,
   Edit3,
   Eye,
+  RefreshCw,
   Search,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type CuotaAnualSocioItem,
@@ -85,8 +86,18 @@ export const CuotasPage: React.FC = () => {
   >('todos');
   const [searchFilter, setSearchFilter] = useState('');
 
-  const [data, setData] = useState<ListCuotasAnualResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<ListCuotasAnualResponse>('listCuotasAnual', {
+    anio: currentYear,
+    incluirAnulados: false,
+  });
+
+  const [data, setData] = useState<ListCuotasAnualResponse | null>(
+    () => initialCached ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCached === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [inlineError, setInlineError] = useState<string | null>(null);
@@ -149,14 +160,33 @@ export const CuotasPage: React.FC = () => {
     return base;
   }, [lists?.becas]);
 
-  const fetchCuotas = useCallback(async () => {
-    setLoading(true);
+  const fetchCuotas = useCallback(async (forceRefresh = false) => {
+    const params = {
+      anio,
+      incluirAnulados,
+    };
+    const cached = !forceRefresh
+      ? getCached<ListCuotasAnualResponse>('listCuotasAnual', params)
+      : undefined;
+    if (cached !== undefined) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await call<ListCuotasAnualResponse>('listCuotasAnual', {
-        anio,
-        incluirAnulados,
-      });
+      const res = await call<ListCuotasAnualResponse>(
+        'listCuotasAnual',
+        params,
+        { forceRefresh }
+      );
       setData(res);
     } catch (err) {
       setError(
@@ -166,6 +196,7 @@ export const CuotasPage: React.FC = () => {
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [anio, incluirAnulados]);
 
@@ -436,16 +467,30 @@ export const CuotasPage: React.FC = () => {
           </p>
         </div>
 
-        {canEdit && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={() => void openValoresModal()}
-            className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={loading || refreshing}
+            onClick={() => void fetchCuotas(true)}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Edit3 className="w-4 h-4" />
-            <span>Actualizar montos</span>
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
+            />
+            <span>Actualizar</span>
           </button>
-        )}
+
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => void openValoresModal()}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <Edit3 className="w-4 h-4" />
+              <span>Actualizar montos</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Valores vigentes summary */}
@@ -583,7 +628,7 @@ export const CuotasPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={() => void fetchCuotas()} />}
+      {error && <ErrorBanner message={error} onRetry={() => void fetchCuotas(true)} />}
 
       {loading ? (
         <div className="bg-white border border-[#DCE2DC] rounded-lg overflow-hidden">

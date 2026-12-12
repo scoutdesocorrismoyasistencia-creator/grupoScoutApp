@@ -122,6 +122,13 @@ export interface ConfigResponse {
   campos?: ConfigCampo[];
 }
 
+export interface BootstrapResponse {
+  session: Session;
+  config?: ConfigResponse;
+  lists?: ListsData;
+  inicio?: InicioData;
+}
+
 export interface UnidadOption {
   id: string;
   nombre: string;

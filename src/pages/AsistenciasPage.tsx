@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Calendar, History, Plus } from 'lucide-react';
+import { Calendar, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type ActividadDetailResponse,
@@ -49,24 +49,34 @@ export const AsistenciasPage: React.FC = () => {
   const unidadTodas = Boolean(session?.alcance.unidadTodas);
   const canSelectUnidad = todasRamas || unidadTodas;
 
-  const [rama, setRama] = useState<string>(
-    () => session?.alcance.rama || lists?.ramas[0] || ''
-  );
-  const [unidad, setUnidad] = useState<string>(() => {
-    if (canSelectUnidad) {
-      const u = session?.alcance.unidad ?? '';
-      return !u || isUnidadTodas(u, lists) ? '' : u;
-    }
-    return session?.alcance.unidad || '';
-  });
+  const initialRama = session?.alcance.rama || lists?.ramas[0] || '';
+  const initialUnidad = canSelectUnidad
+    ? !session?.alcance.unidad || isUnidadTodas(session?.alcance.unidad, lists)
+      ? ''
+      : session?.alcance.unidad
+    : session?.alcance.unidad || '';
+
+  const [rama, setRama] = useState<string>(initialRama);
+  const [unidad, setUnidad] = useState<string>(initialUnidad);
   const [activos, setActivos] = useState<boolean>(true);
   const [desde, setDesde] = useState<string>('');
   const [hasta, setHasta] = useState<string>('');
   const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [data, setData] = useState<ListAsistenciasResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCached<ListAsistenciasResponse>('listAsistencias', {
+    rama: initialRama,
+    unidad: initialUnidad,
+    activo: true,
+  });
+
+  const [data, setData] = useState<ListAsistenciasResponse | null>(
+    () => initialCached ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCached === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Tomar / Corregir modal
@@ -110,20 +120,37 @@ export const AsistenciasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchAsistencias = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setFilterErrors({});
-    try {
-      const params: Record<string, unknown> = {
-        rama,
-        unidad,
-        activo: activos,
-      };
-      if (desde) params.desde = desde;
-      if (hasta) params.hasta = hasta;
+  const fetchAsistencias = useCallback(async (forceRefresh = false) => {
+    const params: Record<string, unknown> = {
+      rama,
+      unidad,
+      activo: activos,
+    };
+    if (desde) params.desde = desde;
+    if (hasta) params.hasta = hasta;
 
-      const res = await call<ListAsistenciasResponse>('listAsistencias', params);
+    setFilterErrors({});
+
+    const cached = !forceRefresh
+      ? getCached<ListAsistenciasResponse>('listAsistencias', params)
+      : undefined;
+    if (cached !== undefined) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
+    setError(null);
+    try {
+      const res = await call<ListAsistenciasResponse>('listAsistencias', params, {
+        forceRefresh,
+      });
       setData(res);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -134,6 +161,7 @@ export const AsistenciasPage: React.FC = () => {
       }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [rama, unidad, activos, desde, hasta]);
 
@@ -502,6 +530,18 @@ export const AsistenciasPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
+            disabled={loading || refreshing}
+            onClick={() => void fetchAsistencias(true)}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
+            />
+            <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setHistoricoOpen(true)}
             className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
           >
@@ -659,7 +699,7 @@ export const AsistenciasPage: React.FC = () => {
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchAsistencias()}
+        onRetry={() => void fetchAsistencias(true)}
         searchPlaceholder={t('asistencias.buscar')}
         emptyTitle={t('asistencias.vacio.titulo')}
         emptyDescription={t('asistencias.vacio.desc')}

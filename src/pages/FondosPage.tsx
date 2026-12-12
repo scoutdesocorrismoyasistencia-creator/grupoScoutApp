@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type FondoMovimientoItem,
@@ -42,15 +42,33 @@ export const FondosPage: React.FC = () => {
   const [ramaFilter, setRamaFilter] = useState('');
   const [incluirAnulados, setIncluirAnulados] = useState(false);
 
+  const initialCached = getCached<ListFondosResponse>('listFondos', {
+    rama: '',
+    incluirAnulados: false,
+  });
+  const currentYearStr = String(new Date().getFullYear());
+  const initialAnio = initialCached
+    ? initialCached.movimientos.some(
+        (m) => (m.fecha || '').slice(0, 4) === currentYearStr
+      )
+      ? currentYearStr
+      : ''
+    : '';
+
   // Client-side top filters
-  const [anioFilter, setAnioFilter] = useState('');
+  const [anioFilter, setAnioFilter] = useState(initialAnio);
   const [mesFilter, setMesFilter] = useState('');
   const [tipoFilter, setTipoFilter] = useState('');
   const [categoriaFilter, setCategoriaFilter] = useState('');
-  const yearInitializedRef = useRef(false);
+  const yearInitializedRef = useRef(Boolean(initialCached));
 
-  const [data, setData] = useState<ListFondosResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<ListFondosResponse | null>(
+    () => initialCached ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCached === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
@@ -92,13 +110,38 @@ export const FondosPage: React.FC = () => {
     return base;
   }, [lists?.categoriasFondos, categoria]);
 
-  const fetchFondos = useCallback(async () => {
-    setLoading(true);
+  const fetchFondos = useCallback(async (forceRefresh = false) => {
+    const params = {
+      rama: ramaFilter,
+      incluirAnulados,
+    };
+    const cached = !forceRefresh
+      ? getCached<ListFondosResponse>('listFondos', params)
+      : undefined;
+    if (cached !== undefined) {
+      if (!yearInitializedRef.current) {
+        yearInitializedRef.current = true;
+        const currentYear = String(new Date().getFullYear());
+        const hasCurrentYear = cached.movimientos.some(
+          (m) => (m.fecha || '').slice(0, 4) === currentYear
+        );
+        setAnioFilter(hasCurrentYear ? currentYear : '');
+      }
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await call<ListFondosResponse>('listFondos', {
-        rama: ramaFilter,
-        incluirAnulados,
+      const res = await call<ListFondosResponse>('listFondos', params, {
+        forceRefresh,
       });
       if (!yearInitializedRef.current) {
         yearInitializedRef.current = true;
@@ -117,6 +160,7 @@ export const FondosPage: React.FC = () => {
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [ramaFilter, incluirAnulados]);
 
@@ -429,16 +473,30 @@ export const FondosPage: React.FC = () => {
           </p>
         </div>
 
-        {canEdit && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={openNewModal}
-            className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={loading || refreshing}
+            onClick={() => void fetchFondos(true)}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Nuevo movimiento</span>
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
+            />
+            <span>Actualizar</span>
           </button>
-        )}
+
+          {canEdit && (
+            <button
+              type="button"
+              onClick={openNewModal}
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nuevo movimiento</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {successMessage && (
@@ -455,7 +513,7 @@ export const FondosPage: React.FC = () => {
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchFondos()}
+        onRetry={() => void fetchFondos(true)}
         searchPlaceholder="Buscar por descripción, categoría, fecha o monto..."
         emptyTitle="Sin movimientos registrados"
         emptyDescription="No hay movimientos de fondos para los filtros seleccionados."

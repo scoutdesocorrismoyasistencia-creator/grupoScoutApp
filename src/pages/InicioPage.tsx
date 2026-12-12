@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type AltaRecienteItem,
@@ -22,16 +23,33 @@ export const InicioPage: React.FC<InicioPageProps> = ({
   onNavigateToSocio,
 }) => {
   const { session, t } = useAuth();
-  const [data, setData] = useState<InicioData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<InicioData | null>(
+    () => getCached<InicioData>('getInicio', {}) ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => getCached<InicioData>('getInicio', {}) === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'altas' | 'sinCompletar'>('altas');
 
-  const fetchInicio = useCallback(async () => {
-    setLoading(true);
+  const fetchInicio = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh ? getCached<InicioData>('getInicio', {}) : undefined;
+    if (cached !== undefined) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await call<InicioData>('getInicio', {});
+      const res = await call<InicioData>('getInicio', {}, { forceRefresh });
       setData(res);
     } catch (err) {
       setError(
@@ -41,6 +59,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -139,16 +158,28 @@ export const InicioPage: React.FC<InicioPageProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
-          {t('inicio.bienvenida', {
-            nickname: session?.nickname || session?.nombres || '',
-          })}
-        </h1>
-        <p className="text-sm text-[#55635A]">{t('inicio.subtitulo')}</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold text-[#18201B] tracking-tight">
+            {t('inicio.bienvenida', {
+              nickname: session?.nickname || session?.nombres || '',
+            })}
+          </h1>
+          <p className="text-sm text-[#55635A]">{t('inicio.subtitulo')}</p>
+        </div>
+
+        <button
+          type="button"
+          disabled={loading || refreshing}
+          onClick={() => void fetchInicio(true)}
+          className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
+          <span>Actualizar</span>
+        </button>
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={() => void fetchInicio()} />}
+      {error && <ErrorBanner message={error} onRetry={() => void fetchInicio(true)} />}
 
       <StatCards items={statItems} columns={5} />
 

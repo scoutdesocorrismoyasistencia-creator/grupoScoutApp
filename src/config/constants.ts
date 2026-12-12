@@ -5,6 +5,7 @@ export const GOOGLE_CLIENT_ID =
   '96547200435-inh8e9heitr8oemf3gnhkhodb5a35sdm.apps.googleusercontent.com';
 
 export const REAL_ACTIONS: readonly string[] = [
+  'getBootstrap',
   'getSession',
   'getConfig',
   'getLists',

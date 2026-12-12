@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { History, Plus } from 'lucide-react';
+import { History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type ListSociosResponse,
@@ -25,23 +25,43 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   onConsumeInitialSocio,
 }) => {
   const { session, lists, configCampos, t } = useAuth();
-  const [data, setData] = useState<ListSociosResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<ListSociosResponse | null>(
+    () => getCached<ListSociosResponse>('listSocios', {}) ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => getCached<ListSociosResponse>('listSocios', {}) === undefined
+  );
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [historicoOpen, setHistoricoOpen] = useState(false);
   const [historicoSocioId, setHistoricoSocioId] = useState<string>('');
   const [historicoFromMenu, setHistoricoFromMenu] = useState(false);
 
-  const fetchSocios = useCallback(async () => {
-    setLoading(true);
+  const fetchSocios = useCallback(async (forceRefresh = false) => {
+    const cached = !forceRefresh
+      ? getCached<ListSociosResponse>('listSocios', {})
+      : undefined;
+    if (cached !== undefined) {
+      setData(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
+    if (forceRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const res = await call<ListSociosResponse>('listSocios', {});
+      const res = await call<ListSociosResponse>('listSocios', {}, { forceRefresh });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo cargar la lista de socios.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -173,6 +193,15 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            disabled={loading || refreshing}
+            onClick={() => void fetchSocios(true)}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
+            <span>Actualizar</span>
+          </button>
           {canVerHistorico && (
             <button
               type="button"
@@ -213,7 +242,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchSocios()}
+        onRetry={() => void fetchSocios(true)}
         searchPlaceholder={t('socios.buscar')}
         emptyTitle={t('socios.vacio.titulo')}
         emptyDescription={t('socios.vacio.desc')}

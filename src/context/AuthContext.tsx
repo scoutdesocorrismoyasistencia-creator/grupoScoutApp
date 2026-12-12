@@ -4,12 +4,21 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import { call, registerNoAuthHandler, setAuthToken } from '../services/api';
+import {
+  bindCacheMap,
+  call,
+  clearApiCache,
+  registerNoAuthHandler,
+  setAuthToken,
+  setCached,
+} from '../services/api';
 import { syncMockContext } from '../services/mockDb';
 import {
   ApiError,
+  type BootstrapResponse,
   type ConfigCampo,
   type ConfigResponse,
   type ListsData,
@@ -140,6 +149,12 @@ function normalizeSession(raw: Session): Session {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const cacheMapRef = useRef<Map<string, unknown> | null>(null);
+  if (!cacheMapRef.current) {
+    cacheMapRef.current = new Map<string, unknown>();
+    bindCacheMap(cacheMapRef.current);
+  }
+
   const [session, setSession] = useState<Session | null>(null);
   const [lists, setLists] = useState<ListsData | null>(null);
   const [configTextos, setConfigTextos] = useState<Record<string, string>>({});
@@ -150,6 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
 
   const clearSessionState = useCallback((errorMessage: string | null = null) => {
+    clearApiCache();
     setAuthToken(null);
     syncMockContext(null, null);
     setSession(null);
@@ -162,15 +178,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const loadPostAuth = useCallback(async () => {
-    const rawSess = await call<Session>('getSession', {});
-    const sess = normalizeSession(rawSess);
+    const boot = await call<BootstrapResponse>('getBootstrap', {}, { skipCache: true });
+    const sess = normalizeSession(boot.session);
 
     if (sess.estado === 'activo') {
-      const [cfg, lst] = await Promise.all([
-        call<ConfigResponse>('getConfig', {}),
-        call<ListsData>('getLists', {}),
-      ]);
+      const cfg = boot.config ?? { textos: {}, campos: [] };
+      const lst = boot.lists ?? null;
       syncMockContext(sess, lst);
+      setCached('getSession', {}, sess);
+      setCached('getConfig', {}, cfg);
+      if (lst) {
+        setCached('getLists', {}, lst);
+      }
+      if (boot.inicio) {
+        setCached('getInicio', {}, boot.inicio);
+      }
       setConfigTextos(cfg?.textos ?? {});
       setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
       setDraftEdits({});
@@ -178,6 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLists(lst);
       setSession(sess);
     } else {
+      clearApiCache();
       syncMockContext(null, null);
       setConfigTextos({});
       setConfigCampos([]);
@@ -192,11 +215,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (idToken: string) => {
       setLoading(true);
       setAuthError(null);
+      clearApiCache();
       setAuthToken(idToken);
       try {
         await loadPostAuth();
       } catch (err) {
         const emailFromToken = decodeJwtEmail(idToken);
+        clearApiCache();
         setAuthToken(null);
         syncMockContext(null, null);
         setConfigTextos({});
@@ -238,11 +263,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearSessionState]);
 
   const refreshSession = useCallback(async () => {
-    const rawSess = await call<Session>('getSession', {});
+    const rawSess = await call<Session>('getSession', {}, { forceRefresh: true });
     const sess = normalizeSession(rawSess);
     if (sess.estado === 'activo') {
       syncMockContext(sess, lists);
     } else {
+      clearApiCache();
       syncMockContext(null, null);
       setConfigTextos({});
       setConfigCampos([]);
@@ -253,7 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [lists]);
 
   const refreshConfig = useCallback(async () => {
-    const cfg = await call<ConfigResponse>('getConfig', {});
+    const cfg = await call<ConfigResponse>('getConfig', {}, { forceRefresh: true });
     setConfigTextos(cfg?.textos ?? {});
     setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
   }, []);
