@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, getCached } from '../services/api';
+import { call, clearApiCache, getCached } from '../services/api';
 import {
   ApiError,
   type CuotaAnualSocioItem,
@@ -184,6 +184,7 @@ export const CuotasPage: React.FC = () => {
     }
 
     if (forzarRed) {
+      clearApiCache();
       setRefreshing(true);
     } else {
       setLoading(true);
@@ -488,7 +489,7 @@ export const CuotasPage: React.FC = () => {
             <RefreshCw
               className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
             />
-            <span>Actualizar</span>
+            <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
 
           {canEdit && (
@@ -786,7 +787,8 @@ export const CuotasPage: React.FC = () => {
                           <div className="grid grid-cols-6 gap-1">
                             {MESES_CORTOS.map((mesLabel, idx) => {
                               const mesNum = idx + 1;
-                              const cobroValido = item.cobros.find(
+                              const cobrosList = item.cobros ?? [];
+                              const cobroValido = cobrosList.find(
                                 (c) =>
                                   sinAcentos(c.concepto) === 'cuota' &&
                                   Number(c.mesCuota) === mesNum &&
@@ -795,7 +797,7 @@ export const CuotasPage: React.FC = () => {
                               const tieneAnulado =
                                 !cobroValido &&
                                 incluirAnulados &&
-                                item.cobros.some(
+                                cobrosList.some(
                                   (c) =>
                                     sinAcentos(c.concepto) === 'cuota' &&
                                     Number(c.mesCuota) === mesNum &&
@@ -1004,7 +1006,8 @@ export const CuotasPage: React.FC = () => {
                   <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 pt-1">
                     {MESES_CORTOS.map((mesLabel, idx) => {
                       const mesNum = idx + 1;
-                      const cobroValido = item.cobros.find(
+                      const cobrosList = item.cobros ?? [];
+                      const cobroValido = cobrosList.find(
                         (c) =>
                           sinAcentos(c.concepto) === 'cuota' &&
                           Number(c.mesCuota) === mesNum &&
@@ -1013,7 +1016,7 @@ export const CuotasPage: React.FC = () => {
                       const tieneAnulado =
                         !cobroValido &&
                         incluirAnulados &&
-                        item.cobros.some(
+                        cobrosList.some(
                           (c) =>
                             sinAcentos(c.concepto) === 'cuota' &&
                             Number(c.mesCuota) === mesNum &&

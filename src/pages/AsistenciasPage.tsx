@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, getCached } from '../services/api';
+import { call, clearApiCache, getCached } from '../services/api';
 import {
   ApiError,
   type ActividadDetailResponse,
@@ -142,6 +142,7 @@ export const AsistenciasPage: React.FC = () => {
     }
 
     if (forzarRed) {
+      clearApiCache();
       setRefreshing(true);
     } else {
       setLoading(true);
@@ -423,17 +424,7 @@ export const AsistenciasPage: React.FC = () => {
       await call<{ idActividad: string }>('saveAsistencia', payload);
       setModalOpen(false);
       setSuccessMessage(t('asistencias.exito.guardada'));
-
-      const reloadTasks: Promise<unknown>[] = [fetchAsistencias(true)];
-      if (session?.permisos.datosUnidad.ver) {
-        const datosParams: Record<string, unknown> = {
-          rama: formRama,
-          unidad: formUnidad,
-          activo: true,
-        };
-        reloadTasks.push(call('listDatosRama', datosParams, { forzarRed: true }));
-      }
-      await Promise.allSettled(reloadTasks);
+      await fetchAsistencias(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -537,7 +528,7 @@ export const AsistenciasPage: React.FC = () => {
             <RefreshCw
               className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
             />
-            <span>Actualizar</span>
+            <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
 
           <button

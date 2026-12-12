@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Search, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, clearApiCache } from '../services/api';
 import {
   ApiError,
   type ConfigRegistroFila,
@@ -277,13 +277,18 @@ export const ConfiguracionPage: React.FC = () => {
     }
   };
 
-  const fetchRegistro = useCallback(async (limite: number) => {
+  const fetchRegistro = useCallback(async (limite: number, forzarRed = false) => {
+    if (forzarRed) {
+      clearApiCache();
+    }
     setRegistroLoading(true);
     setRegistroError(null);
     try {
-      const res = await call<ListConfigRegistroResponse>('listConfigRegistro', {
-        limite,
-      });
+      const res = await call<ListConfigRegistroResponse>(
+        'listConfigRegistro',
+        { limite },
+        { forzarRed }
+      );
       setRegistroData({
         filas: res?.filas ?? [],
         total: res?.total ?? res?.filas?.length ?? 0,
@@ -303,14 +308,14 @@ export const ConfiguracionPage: React.FC = () => {
 
   useEffect(() => {
     if (activeTab === 'registro' && (!registroLoadedOnce || registroStale)) {
-      void fetchRegistro(registroLimit);
+      void fetchRegistro(registroLimit, registroStale);
     }
   }, [activeTab, registroLoadedOnce, registroStale, registroLimit, fetchRegistro]);
 
   const handleLoadMoreRegistro = () => {
     const nextLimit = registroLimit < 500 ? 500 : 1000;
     setRegistroLimit(nextLimit);
-    void fetchRegistro(nextLimit);
+    void fetchRegistro(nextLimit, true);
   };
 
   const registroColumns: TableColumn<ConfigRegistroFila>[] = useMemo(

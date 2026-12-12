@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { call } from '../../services/api';
+import { call, clearApiCache } from '../../services/api';
 import {
   ApiError,
   type HistoricoColumn,
@@ -50,13 +50,22 @@ const HistoricoModalBody: React.FC<{
   const [hasta, setHasta] = useState('');
   const [idSocio, setIdSocio] = useState(initialIdSocio);
   const [reloadTick, setReloadTick] = useState(0);
+  const forceNextRef = useRef(false);
 
   const [data, setData] = useState<HistoricoResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const forzarRed = forceNextRef.current;
+    forceNextRef.current = false;
+
+    if (forzarRed) {
+      clearApiCache();
+      setRefreshing(true);
+    }
     setLoading(true);
     setError(null);
 
@@ -67,7 +76,7 @@ const HistoricoModalBody: React.FC<{
     if (desde) filtros.desde = desde;
     if (hasta) filtros.hasta = hasta;
 
-    call<HistoricoResponse>('getHistorico', { modulo, filtros })
+    call<HistoricoResponse>('getHistorico', { modulo, filtros }, { forzarRed })
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -81,13 +90,22 @@ const HistoricoModalBody: React.FC<{
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       });
 
     return () => {
       cancelled = true;
     };
   }, [modulo, rama, unidad, idSocio, desde, hasta, reloadTick]);
+
+  const handleRefresh = () => {
+    clearApiCache();
+    forceNextRef.current = true;
+    setReloadTick((n) => n + 1);
+  };
 
   const columns = useMemo<TableColumn<Record<string, string | number | null>>[]>(() => {
     if (!data?.columnas) return [];
@@ -150,8 +168,8 @@ const HistoricoModalBody: React.FC<{
             </FormField>
           )}
 
-          {(desde || hasta || (showSocioFilter && idSocio)) && (
-            <div className="pb-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-0.5">
+            {(desde || hasta || (showSocioFilter && idSocio)) ? (
               <button
                 type="button"
                 onClick={() => {
@@ -163,8 +181,22 @@ const HistoricoModalBody: React.FC<{
               >
                 {t('historico.filtro.limpiar')}
               </button>
-            </div>
-          )}
+            ) : (
+              <span />
+            )}
+
+            <button
+              type="button"
+              disabled={loading || refreshing}
+              onClick={handleRefresh}
+              className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[#55635A] ${loading || refreshing ? 'animate-spin' : ''}`}
+              />
+              <span>{loading || refreshing ? 'Actualizando...' : 'Actualizar'}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -184,7 +216,7 @@ const HistoricoModalBody: React.FC<{
         getRowKey={(_, idx) => `hist-${idx}`}
         loading={loading}
         error={error}
-        onRetry={() => setReloadTick((n) => n + 1)}
+        onRetry={handleRefresh}
         searchPlaceholder={t('historico.buscar')}
         emptyTitle={t('historico.vacio.titulo')}
         emptyDescription={t('historico.vacio.desc')}

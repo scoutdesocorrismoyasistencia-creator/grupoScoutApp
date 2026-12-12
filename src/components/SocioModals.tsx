@@ -418,16 +418,9 @@ export function useSocioModals({
           : t('socios.exito.actualizado', { id: assignedId })
       );
 
-      const reloadTasks: Promise<unknown>[] = [];
-      if (onSaved) reloadTasks.push(Promise.resolve(onSaved()));
-      reloadTasks.push(call('getInicio', {}));
-      if (source !== 'socios' && session?.permisos.socios.ver) {
-        reloadTasks.push(call('listSocios', {}));
+      if (onSaved) {
+        await onSaved();
       }
-      if (source !== 'familias' && session?.permisos.familias.ver) {
-        reloadTasks.push(call('listFamilias', {}));
-      }
-      await Promise.allSettled(reloadTasks);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);

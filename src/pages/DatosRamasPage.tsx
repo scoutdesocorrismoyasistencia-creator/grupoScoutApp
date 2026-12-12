@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, getCached } from '../services/api';
+import { call, clearApiCache, getCached } from '../services/api';
 import {
   ApiError,
   type DatosRamaDetailResponse,
@@ -203,6 +203,7 @@ export const DatosRamasPage: React.FC = () => {
       }
 
       if (forzarRed) {
+        clearApiCache();
         setRefreshing(true);
       } else {
         setUnidadLoading(true);
@@ -236,6 +237,7 @@ export const DatosRamasPage: React.FC = () => {
       }
 
       if (forzarRed) {
+        clearApiCache();
         setRefreshing(true);
       } else {
         setEspLoading(true);
@@ -721,7 +723,7 @@ export const DatosRamasPage: React.FC = () => {
             <RefreshCw
               className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
             />
-            <span>Actualizar</span>
+            <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
 
           <button

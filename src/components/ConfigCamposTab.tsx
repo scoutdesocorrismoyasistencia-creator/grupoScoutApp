@@ -158,11 +158,15 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   // Deactivate confirmation modal
   const [deactivateConfirmOpen, setDeactivateConfirmOpen] = useState(false);
 
-  const fetchConfigCampos = useCallback(async () => {
+  const fetchConfigCampos = useCallback(async (forzarRed = false) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await call<GetConfigCamposResponse>('getConfigCampos', {});
+      const res = await call<GetConfigCamposResponse>(
+        'getConfigCampos',
+        {},
+        { forzarRed }
+      );
       setData({
         campos: Array.isArray(res?.campos) ? res.campos : [],
         tablas:
@@ -509,7 +513,7 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
           : 'Se agregó el campo adicional correctamente.'
       );
       onConfigMutated?.();
-      await Promise.all([fetchConfigCampos(), refreshConfig()]);
+      await Promise.all([fetchConfigCampos(true), refreshConfig()]);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);

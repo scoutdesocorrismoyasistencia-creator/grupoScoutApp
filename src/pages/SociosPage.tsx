@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, getCached } from '../services/api';
+import { call, clearApiCache, getCached } from '../services/api';
 import {
   ApiError,
   type ListSociosResponse,
@@ -49,6 +49,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
     }
 
     if (forzarRed) {
+      clearApiCache();
       setRefreshing(true);
     } else {
       setLoading(true);
@@ -200,7 +201,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
-            <span>Actualizar</span>
+            <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
           {canVerHistorico && (
             <button
