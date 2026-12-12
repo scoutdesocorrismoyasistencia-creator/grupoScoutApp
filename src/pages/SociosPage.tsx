@@ -37,8 +37,8 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   const [historicoSocioId, setHistoricoSocioId] = useState<string>('');
   const [historicoFromMenu, setHistoricoFromMenu] = useState(false);
 
-  const fetchSocios = useCallback(async (forceRefresh = false) => {
-    const cached = !forceRefresh
+  const fetchSocios = useCallback(async (forzarRed = false) => {
+    const cached = !forzarRed
       ? getCached<ListSociosResponse>('listSocios', {})
       : undefined;
     if (cached !== undefined) {
@@ -48,14 +48,14 @@ export const SociosPage: React.FC<SociosPageProps> = ({
       return;
     }
 
-    if (forceRefresh) {
+    if (forzarRed) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListSociosResponse>('listSocios', {}, { forceRefresh });
+      const res = await call<ListSociosResponse>('listSocios', {}, { forzarRed });
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo cargar la lista de socios.');
@@ -71,7 +71,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
 
   const { openDetail, openNewForm, successMessage, dismissSuccess, modals } = useSocioModals({
     source: 'socios',
-    onSaved: fetchSocios,
+    onSaved: () => fetchSocios(true),
   });
 
   useEffect(() => {

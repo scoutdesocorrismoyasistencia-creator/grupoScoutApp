@@ -89,8 +89,8 @@ export const UsuariosPage: React.FC = () => {
     [isCurrentAdminSistema]
   );
 
-  const fetchUsers = useCallback(async (forceRefresh = false) => {
-    const cached = !forceRefresh ? getCached<UsuarioItem[]>('listUsuarios', {}) : undefined;
+  const fetchUsers = useCallback(async (forzarRed = false) => {
+    const cached = !forzarRed ? getCached<UsuarioItem[]>('listUsuarios', {}) : undefined;
     if (cached !== undefined) {
       setUsers(cached);
       setLoading(false);
@@ -98,14 +98,14 @@ export const UsuariosPage: React.FC = () => {
       return;
     }
 
-    if (forceRefresh) {
+    if (forzarRed) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<UsuarioItem[]>('listUsuarios', {}, { forceRefresh });
+      const res = await call<UsuarioItem[]>('listUsuarios', {}, { forzarRed });
       setUsers(res);
     } catch (err) {
       setError(
@@ -228,7 +228,7 @@ export const UsuariosPage: React.FC = () => {
       }
 
       setModalOpen(false);
-      await fetchUsers();
+      await fetchUsers(true);
       if (isOwnEditing) {
         await refreshSession();
       }
@@ -252,7 +252,7 @@ export const UsuariosPage: React.FC = () => {
       await call('deleteUsuario', { id: deleteTarget.id });
       setDeleteTarget(null);
       setSuccessMessage(t('usuarios.exito.eliminado'));
-      await fetchUsers();
+      await fetchUsers(true);
     } catch (err) {
       setDeleteError(
         err instanceof ApiError ? err.message : 'No se pudo eliminar el usuario.'

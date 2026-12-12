@@ -19,8 +19,8 @@ export const DatosFamiliasPage: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchFamilias = useCallback(async (forceRefresh = false) => {
-    const cached = !forceRefresh
+  const fetchFamilias = useCallback(async (forzarRed = false) => {
+    const cached = !forzarRed
       ? getCached<ListFamiliasResponse>('listFamilias', {})
       : undefined;
     if (cached !== undefined) {
@@ -30,14 +30,14 @@ export const DatosFamiliasPage: React.FC = () => {
       return;
     }
 
-    if (forceRefresh) {
+    if (forzarRed) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListFamiliasResponse>('listFamilias', {}, { forceRefresh });
+      const res = await call<ListFamiliasResponse>('listFamilias', {}, { forzarRed });
       setItems(res.items ?? []);
     } catch (err) {
       setError(
@@ -55,7 +55,7 @@ export const DatosFamiliasPage: React.FC = () => {
 
   const { openDetail, successMessage, dismissSuccess, modals } = useSocioModals({
     source: 'familias',
-    onSaved: fetchFamilias,
+    onSaved: () => fetchFamilias(true),
   });
 
   const columns: TableColumn<FamiliaItem>[] = useMemo(

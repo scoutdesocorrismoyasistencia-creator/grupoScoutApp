@@ -263,7 +263,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearSessionState]);
 
   const refreshSession = useCallback(async () => {
-    const rawSess = await call<Session>('getSession', {}, { forceRefresh: true });
+    const rawSess = await call<Session>('getSession', {}, { forzarRed: true });
     const sess = normalizeSession(rawSess);
     if (sess.estado === 'activo') {
       syncMockContext(sess, lists);
@@ -279,7 +279,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [lists]);
 
   const refreshConfig = useCallback(async () => {
-    const cfg = await call<ConfigResponse>('getConfig', {}, { forceRefresh: true });
+    const cfg = await call<ConfigResponse>('getConfig', {}, { forzarRed: true });
     setConfigTextos(cfg?.textos ?? {});
     setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
   }, []);

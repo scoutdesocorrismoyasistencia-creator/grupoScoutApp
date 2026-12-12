@@ -33,8 +33,8 @@ export const InicioPage: React.FC<InicioPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'altas' | 'sinCompletar'>('altas');
 
-  const fetchInicio = useCallback(async (forceRefresh = false) => {
-    const cached = !forceRefresh ? getCached<InicioData>('getInicio', {}) : undefined;
+  const fetchInicio = useCallback(async (forzarRed = false) => {
+    const cached = !forzarRed ? getCached<InicioData>('getInicio', {}) : undefined;
     if (cached !== undefined) {
       setData(cached);
       setLoading(false);
@@ -42,14 +42,14 @@ export const InicioPage: React.FC<InicioPageProps> = ({
       return;
     }
 
-    if (forceRefresh) {
+    if (forzarRed) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<InicioData>('getInicio', {}, { forceRefresh });
+      const res = await call<InicioData>('getInicio', {}, { forzarRed });
       setData(res);
     } catch (err) {
       setError(

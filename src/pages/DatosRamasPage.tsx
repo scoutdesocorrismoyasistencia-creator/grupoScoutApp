@@ -180,7 +180,7 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchTabData = useCallback(async (forceRefresh = false) => {
+  const fetchTabData = useCallback(async (forzarRed = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -192,7 +192,7 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
 
     if (activeTab === 'datosUnidad' && canDatosUnidad) {
-      const cached = !forceRefresh
+      const cached = !forzarRed
         ? getCached<ListDatosRamaResponse>('listDatosRama', params)
         : undefined;
       if (cached !== undefined) {
@@ -202,7 +202,7 @@ export const DatosRamasPage: React.FC = () => {
         return;
       }
 
-      if (forceRefresh) {
+      if (forzarRed) {
         setRefreshing(true);
       } else {
         setUnidadLoading(true);
@@ -210,7 +210,7 @@ export const DatosRamasPage: React.FC = () => {
       setUnidadError(null);
       try {
         const res = await call<ListDatosRamaResponse>('listDatosRama', params, {
-          forceRefresh,
+          forzarRed,
         });
         setUnidadData(res);
       } catch (err) {
@@ -225,7 +225,7 @@ export const DatosRamasPage: React.FC = () => {
         setRefreshing(false);
       }
     } else if (activeTab === 'especialidades' && canEspecialidades) {
-      const cached = !forceRefresh
+      const cached = !forzarRed
         ? getCached<ListEspecialidadesResponse>('listEspecialidades', params)
         : undefined;
       if (cached !== undefined) {
@@ -235,7 +235,7 @@ export const DatosRamasPage: React.FC = () => {
         return;
       }
 
-      if (forceRefresh) {
+      if (forzarRed) {
         setRefreshing(true);
       } else {
         setEspLoading(true);
@@ -245,7 +245,7 @@ export const DatosRamasPage: React.FC = () => {
         const res = await call<ListEspecialidadesResponse>(
           'listEspecialidades',
           params,
-          { forceRefresh }
+          { forzarRed }
         );
         setEspData(res);
       } catch (err) {
@@ -342,7 +342,7 @@ export const DatosRamasPage: React.FC = () => {
       });
       setDrModalOpen(false);
       setSuccessMessage(t('datosRamas.unidad.exitoGuardado'));
-      await fetchTabData();
+      await fetchTabData(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setDrFieldErrors(err.fields);
@@ -458,7 +458,7 @@ export const DatosRamasPage: React.FC = () => {
           ? t('datosRamas.esp.exitoActualizada')
           : t('datosRamas.esp.exitoOtorgada')
       );
-      await fetchTabData();
+      await fetchTabData(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setEspFieldErrors(err.fields);

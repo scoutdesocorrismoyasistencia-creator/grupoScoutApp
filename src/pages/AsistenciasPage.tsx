@@ -120,7 +120,7 @@ export const AsistenciasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchAsistencias = useCallback(async (forceRefresh = false) => {
+  const fetchAsistencias = useCallback(async (forzarRed = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -131,7 +131,7 @@ export const AsistenciasPage: React.FC = () => {
 
     setFilterErrors({});
 
-    const cached = !forceRefresh
+    const cached = !forzarRed
       ? getCached<ListAsistenciasResponse>('listAsistencias', params)
       : undefined;
     if (cached !== undefined) {
@@ -141,7 +141,7 @@ export const AsistenciasPage: React.FC = () => {
       return;
     }
 
-    if (forceRefresh) {
+    if (forzarRed) {
       setRefreshing(true);
     } else {
       setLoading(true);
@@ -149,7 +149,7 @@ export const AsistenciasPage: React.FC = () => {
     setError(null);
     try {
       const res = await call<ListAsistenciasResponse>('listAsistencias', params, {
-        forceRefresh,
+        forzarRed,
       });
       setData(res);
     } catch (err) {
@@ -424,14 +424,14 @@ export const AsistenciasPage: React.FC = () => {
       setModalOpen(false);
       setSuccessMessage(t('asistencias.exito.guardada'));
 
-      const reloadTasks: Promise<unknown>[] = [fetchAsistencias()];
+      const reloadTasks: Promise<unknown>[] = [fetchAsistencias(true)];
       if (session?.permisos.datosUnidad.ver) {
         const datosParams: Record<string, unknown> = {
           rama: formRama,
           unidad: formUnidad,
           activo: true,
         };
-        reloadTasks.push(call('listDatosRama', datosParams));
+        reloadTasks.push(call('listDatosRama', datosParams, { forzarRed: true }));
       }
       await Promise.allSettled(reloadTasks);
     } catch (err) {

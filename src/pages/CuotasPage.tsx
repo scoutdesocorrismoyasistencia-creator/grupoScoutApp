@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Ban,
@@ -73,47 +73,12 @@ function calculateMontoConBeca(cuotaBase: number, beca: string): number {
   return Math.max(0, Math.round(cuotaBase * (1 - pct / 100) * 100) / 100);
 }
 
-function getFallbackDueMonths(targetYear: number): Set<number> {
-  const now = new Date();
-  const currentYear = now.getFullYear();
-  const currentMonth = now.getMonth() + 1;
-  const set = new Set<number>();
-  if (targetYear < currentYear) {
-    for (let m = 1; m <= 12; m++) set.add(m);
-  } else if (targetYear === currentYear) {
-    for (let m = 1; m < currentMonth; m++) set.add(m);
-  }
-  return set;
-}
-
-function recordDueMonthsFromItems(
-  map: Map<number, Set<number>>,
-  targetYear: number,
-  items: CuotaAnualSocioItem[]
-): void {
-  const existing = map.get(targetYear) ?? new Set<number>();
-  for (const item of items) {
-    for (const m of item.mesesAdeudados) {
-      existing.add(m);
-    }
-  }
-  if (existing.size > 0) {
-    map.set(targetYear, existing);
-  }
-}
-
-function getKnownDueMonths(
-  map: Map<number, Set<number>>,
-  targetYear: number,
-  items: CuotaAnualSocioItem[]
-): Set<number> {
-  const combined = new Set<number>(map.get(targetYear) ?? []);
-  for (const item of items) {
-    for (const m of item.mesesAdeudados) {
-      combined.add(m);
-    }
-  }
-  return combined.size > 0 ? combined : getFallbackDueMonths(targetYear);
+function sinAcentos(value: unknown): string {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
 }
 
 export const CuotasPage: React.FC = () => {
@@ -133,15 +98,6 @@ export const CuotasPage: React.FC = () => {
     anio: currentYear,
     incluirAnulados: false,
   });
-
-  const dueMonthsByYearRef = useRef<Map<number, Set<number>>>(new Map());
-  if (initialCached) {
-    recordDueMonthsFromItems(
-      dueMonthsByYearRef.current,
-      initialCached.anio ?? currentYear,
-      initialCached.items ?? []
-    );
-  }
 
   const [data, setData] = useState<ListCuotasAnualResponse | null>(
     () => initialCached ?? null
@@ -212,27 +168,22 @@ export const CuotasPage: React.FC = () => {
     return base;
   }, [lists?.becas]);
 
-  const fetchCuotas = useCallback(async (forceRefresh = false) => {
+  const fetchCuotas = useCallback(async (forzarRed = false) => {
     const params = {
       anio,
       incluirAnulados,
     };
-    const cached = !forceRefresh
+    const cached = !forzarRed
       ? getCached<ListCuotasAnualResponse>('listCuotasAnual', params)
       : undefined;
     if (cached !== undefined) {
-      recordDueMonthsFromItems(
-        dueMonthsByYearRef.current,
-        cached.anio ?? anio,
-        cached.items ?? []
-      );
       setData(cached);
       setLoading(false);
       setError(null);
       return;
     }
 
-    if (forceRefresh) {
+    if (forzarRed) {
       setRefreshing(true);
     } else {
       setLoading(true);
@@ -242,12 +193,7 @@ export const CuotasPage: React.FC = () => {
       const res = await call<ListCuotasAnualResponse>(
         'listCuotasAnual',
         params,
-        { forceRefresh }
-      );
-      recordDueMonthsFromItems(
-        dueMonthsByYearRef.current,
-        res.anio ?? anio,
-        res.items ?? []
+        { forzarRed }
       );
       setData(res);
     } catch (err) {
@@ -351,19 +297,9 @@ export const CuotasPage: React.FC = () => {
         cuota: parsedCuota,
         inscripcion: parsedInscripcion,
       });
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              valoresVigentes: {
-                cuota: parsedCuota,
-                inscripcion: parsedInscripcion,
-              },
-            }
-          : prev
-      );
       setValoresModalOpen(false);
       setSuccessMessage('Valores vigentes actualizados correctamente.');
+      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setValoresFieldErrors(err.fields);
@@ -389,47 +325,10 @@ export const CuotasPage: React.FC = () => {
         anio,
         becaVigente: nuevaBeca,
       });
-      setData((prev) => {
-        if (!prev) return prev;
-        const dueMonths = getKnownDueMonths(
-          dueMonthsByYearRef.current,
-          prev.anio ?? anio,
-          prev.items
-        );
-        return {
-          ...prev,
-          items: prev.items.map((item) => {
-            if (item.idSocio !== socio.idSocio) return item;
-            const isBeca100 = parseBecaPercent(nuevaBeca) === 100;
-            const wasBeca100 = parseBecaPercent(item.becaVigente) === 100;
-            let nextMeses = item.mesesAdeudados;
-            if (isBeca100) {
-              nextMeses = [];
-            } else if (wasBeca100) {
-              const paidMonths = new Set(
-                item.cobros
-                  .filter(
-                    (c) =>
-                      c.estadoRegistro === 'Válido' && c.mesCuota !== null
-                  )
-                  .map((c) => c.mesCuota as number)
-              );
-              nextMeses = Array.from(dueMonths)
-                .filter((m) => !paidMonths.has(m))
-                .sort((a, b) => a - b);
-            }
-            return {
-              ...item,
-              becaVigente: nuevaBeca,
-              mesesAdeudados: nextMeses,
-              alertaMorosidad: !isBeca100 && nextMeses.length > 0,
-            };
-          }),
-        };
-      });
       setSuccessMessage(
         `Beca actualizada a ${nuevaBeca} para ${socio.nombres}.`
       );
+      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         const fieldMsg = err.fields
@@ -479,22 +378,11 @@ export const CuotasPage: React.FC = () => {
         estadoInscripcion: estado,
         fechaPago: inscripcionFechaPago,
       });
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              items: prev.items.map((item) =>
-                item.idSocio === targetIdSocio
-                  ? { ...item, estadoInscripcion: estado }
-                  : item
-              ),
-            }
-          : prev
-      );
       setInscripcionDraft(null);
       setSuccessMessage(
         `Inscripción actualizada a "${estado}" para ${nombre}.`
       );
+      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setInscripcionFieldErrors(err.fields);
@@ -530,59 +418,19 @@ export const CuotasPage: React.FC = () => {
     try {
       const targetSocio = cobroDraft.socio;
       const targetMes = cobroDraft.mes;
-      const baseCuota = data?.valoresVigentes?.cuota ?? 0;
-      const res = await call<{
-        id?: string;
-        montoCobrado?: number;
-        becaAplicada?: string;
-      }>('registrarCobroCuota', {
+      await call('registrarCobroCuota', {
         idSocio: targetSocio.idSocio,
         anio,
         mesCuota: targetMes,
         fechaPago: cobroFechaPago,
       });
-      const newCobro: CuotaCobroItem = {
-        id: res?.id || `cobro-${Date.now()}`,
-        fechaPago: cobroFechaPago,
-        ramaMomento: targetSocio.rama,
-        concepto: 'Cuota mensual',
-        mesCuota: targetMes,
-        montoBase: baseCuota,
-        becaAplicada: res?.becaAplicada ?? targetSocio.becaVigente,
-        montoCobrado:
-          typeof res?.montoCobrado === 'number'
-            ? res.montoCobrado
-            : calculateMontoConBeca(baseCuota, targetSocio.becaVigente),
-        estadoRegistro: 'Válido',
-        modificadoPor:
-          session?.nickname || session?.nombres || session?.mail || '',
-      };
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              items: prev.items.map((item) => {
-                if (item.idSocio !== targetSocio.idSocio) return item;
-                const nextMeses = item.mesesAdeudados.filter(
-                  (m) => m !== targetMes
-                );
-                const isBeca100 = parseBecaPercent(item.becaVigente) === 100;
-                return {
-                  ...item,
-                  cobros: [...item.cobros, newCobro],
-                  mesesAdeudados: nextMeses,
-                  alertaMorosidad: !isBeca100 && nextMeses.length > 0,
-                };
-              }),
-            }
-          : prev
-      );
       const mesNombre = MESES_LARGOS[targetMes - 1];
       const socioNombre = targetSocio.nombres;
       setCobroDraft(null);
       setSuccessMessage(
         `Cobro de ${mesNombre} ${anio} registrado para ${socioNombre}.`
       );
+      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setCobroFieldErrors(err.fields);
@@ -600,54 +448,10 @@ export const CuotasPage: React.FC = () => {
     setAnularError(null);
     setAnulando(true);
     try {
-      const targetCobroId = anularTarget.id;
-      await call('anularCobroCuota', { id: targetCobroId });
-      setData((prev) => {
-        if (!prev) return prev;
-        const dueMonths = getKnownDueMonths(
-          dueMonthsByYearRef.current,
-          prev.anio ?? anio,
-          prev.items
-        );
-        return {
-          ...prev,
-          items: prev.items.map((item) => {
-            if (!item.cobros.some((c) => c.id === targetCobroId)) return item;
-            const nextCobros = item.cobros.map((c) =>
-              c.id === targetCobroId
-                ? { ...c, estadoRegistro: 'Anulado' }
-                : c
-            );
-            const targetCobro = item.cobros.find((c) => c.id === targetCobroId);
-            const isBeca100 = parseBecaPercent(item.becaVigente) === 100;
-            let nextMeses = item.mesesAdeudados;
-            if (isBeca100) {
-              nextMeses = [];
-            } else if (
-              targetCobro?.mesCuota &&
-              dueMonths.has(targetCobro.mesCuota) &&
-              !nextCobros.some(
-                (c) =>
-                  c.mesCuota === targetCobro.mesCuota &&
-                  c.estadoRegistro === 'Válido'
-              ) &&
-              !nextMeses.includes(targetCobro.mesCuota)
-            ) {
-              nextMeses = [...nextMeses, targetCobro.mesCuota].sort(
-                (a, b) => a - b
-              );
-            }
-            return {
-              ...item,
-              cobros: nextCobros,
-              mesesAdeudados: nextMeses,
-              alertaMorosidad: !isBeca100 && nextMeses.length > 0,
-            };
-          }),
-        };
-      });
+      await call('anularCobroCuota', { id: anularTarget.id });
       setAnularTarget(null);
       setSuccessMessage('Cobro anulado correctamente.');
+      await fetchCuotas(true);
     } catch (err) {
       setAnularError(
         err instanceof ApiError
@@ -984,7 +788,8 @@ export const CuotasPage: React.FC = () => {
                               const mesNum = idx + 1;
                               const cobroValido = item.cobros.find(
                                 (c) =>
-                                  c.mesCuota === mesNum &&
+                                  sinAcentos(c.concepto) === 'cuota' &&
+                                  Number(c.mesCuota) === mesNum &&
                                   c.estadoRegistro === 'Válido'
                               );
                               const tieneAnulado =
@@ -992,7 +797,8 @@ export const CuotasPage: React.FC = () => {
                                 incluirAnulados &&
                                 item.cobros.some(
                                   (c) =>
-                                    c.mesCuota === mesNum &&
+                                    sinAcentos(c.concepto) === 'cuota' &&
+                                    Number(c.mesCuota) === mesNum &&
                                     c.estadoRegistro === 'Anulado'
                                 );
                               const esAdeudado =
@@ -1011,7 +817,7 @@ export const CuotasPage: React.FC = () => {
                                   <div
                                     key={mesNum}
                                     title={`${MESES_LARGOS[idx]}: ${displayVal} (${formatDateDisplay(cobroValido.fechaPago)})`}
-                                    className="px-1.5 py-1 rounded border bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46] flex flex-col items-center justify-center text-center min-h-[40px]"
+                                    className="px-1.5 py-1 rounded border bg-white border-[#CBD3CC] text-[#18201B] flex flex-col items-center justify-center text-center min-h-[40px]"
                                   >
                                     <span className="text-[10px] font-semibold leading-tight">
                                       {mesLabel}
@@ -1025,7 +831,7 @@ export const CuotasPage: React.FC = () => {
 
                               const pendingClasses = esAdeudado
                                 ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
-                                : 'bg-[#F8FAF8] border-[#DCE2DC] text-[#5B6860]';
+                                : 'bg-[#EEF2EE] border-[#DCE2DC] text-[#5B6860]';
 
                               const labelEstado = esAdeudado
                                 ? 'Adeuda'
@@ -1200,14 +1006,17 @@ export const CuotasPage: React.FC = () => {
                       const mesNum = idx + 1;
                       const cobroValido = item.cobros.find(
                         (c) =>
-                          c.mesCuota === mesNum && c.estadoRegistro === 'Válido'
+                          sinAcentos(c.concepto) === 'cuota' &&
+                          Number(c.mesCuota) === mesNum &&
+                          c.estadoRegistro === 'Válido'
                       );
                       const tieneAnulado =
                         !cobroValido &&
                         incluirAnulados &&
                         item.cobros.some(
                           (c) =>
-                            c.mesCuota === mesNum &&
+                            sinAcentos(c.concepto) === 'cuota' &&
+                            Number(c.mesCuota) === mesNum &&
                             c.estadoRegistro === 'Anulado'
                         );
                       const esAdeudado =
@@ -1223,7 +1032,7 @@ export const CuotasPage: React.FC = () => {
                         return (
                           <div
                             key={mesNum}
-                            className="px-1.5 py-1.5 rounded border bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46] flex flex-col items-center justify-center text-center min-h-[42px]"
+                            className="px-1.5 py-1.5 rounded border bg-white border-[#CBD3CC] text-[#18201B] flex flex-col items-center justify-center text-center min-h-[42px]"
                           >
                             <span className="text-[10px] font-semibold">
                               {mesLabel}
@@ -1237,7 +1046,7 @@ export const CuotasPage: React.FC = () => {
 
                       const pendingClasses = esAdeudado
                         ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
-                        : 'bg-[#F8FAF8] border-[#DCE2DC] text-[#5B6860]';
+                        : 'bg-[#EEF2EE] border-[#DCE2DC] text-[#5B6860]';
 
                       if (canEdit) {
                         return (
@@ -1612,10 +1421,11 @@ export const CuotasPage: React.FC = () => {
                           <td
                             className={`px-3 py-2.5 whitespace-nowrap ${isAnulado ? 'line-through' : ''}`}
                           >
-                            {cobro.mesCuota &&
-                            cobro.mesCuota >= 1 &&
-                            cobro.mesCuota <= 12
-                              ? MESES_LARGOS[cobro.mesCuota - 1]
+                            {cobro.mesCuota !== null &&
+                            cobro.mesCuota !== undefined &&
+                            Number(cobro.mesCuota) >= 1 &&
+                            Number(cobro.mesCuota) <= 12
+                              ? MESES_LARGOS[Number(cobro.mesCuota) - 1]
                               : '—'}
                           </td>
                           <td

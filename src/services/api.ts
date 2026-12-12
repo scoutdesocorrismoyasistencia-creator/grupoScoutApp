@@ -3,6 +3,7 @@ import { ApiError, type ApiErrorPayload } from '../types';
 import { mockCall } from './mockDb';
 
 export interface CallOptions {
+  forzarRed?: boolean;
   forceRefresh?: boolean;
   skipCache?: boolean;
 }
@@ -129,8 +130,8 @@ export function clearApiCache(): void {
   inFlightRequests.clear();
 }
 
-export function invalidateCacheForWrite(action: string): void {
-  const target = CACHE_INVALIDATION_MAP[action];
+export function invalidarCacheModulo(accion: string): void {
+  const target = CACHE_INVALIDATION_MAP[accion];
   if (!target || target === '*') {
     clearApiCache();
     return;
@@ -172,6 +173,7 @@ async function executeRealCall<T>(
   try {
     response = await fetch(BACKEND_URL, {
       method: 'POST',
+      cache: 'no-store',
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
@@ -236,7 +238,7 @@ export async function call<T = unknown>(
 ): Promise<T> {
   if (isWriteAction(action)) {
     const result = await performCall<T>(action, params);
-    invalidateCacheForWrite(action);
+    invalidarCacheModulo(action);
     return result;
   }
 
@@ -245,14 +247,20 @@ export async function call<T = unknown>(
     return performCall<T>(action, params);
   }
 
+  const forzarRed = Boolean(options.forzarRed || options.forceRefresh);
   const cacheKey = getCacheKey(action, params);
 
-  if (!options.forceRefresh && activeCacheMap.has(cacheKey)) {
-    return activeCacheMap.get(cacheKey) as T;
-  }
+  if (forzarRed) {
+    activeCacheMap.delete(cacheKey);
+    inFlightRequests.delete(cacheKey);
+  } else {
+    if (activeCacheMap.has(cacheKey)) {
+      return activeCacheMap.get(cacheKey) as T;
+    }
 
-  if (!options.forceRefresh && inFlightRequests.has(cacheKey)) {
-    return inFlightRequests.get(cacheKey) as Promise<T>;
+    if (inFlightRequests.has(cacheKey)) {
+      return inFlightRequests.get(cacheKey) as Promise<T>;
+    }
   }
 
   const requestEpoch = cacheEpoch;
