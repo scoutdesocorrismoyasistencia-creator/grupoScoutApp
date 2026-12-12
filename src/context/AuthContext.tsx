@@ -98,6 +98,7 @@ function emptyRestrictedSession(estado: 'pendiente' | 'inactivo', mail: string):
       usuarios: { verTodos: false, cambiarRol: false, aceptar: false, eliminar: false },
       historico: { socios: false },
       configuracion: { ver: false, editar: false },
+      finanzas: { ver: false, editar: false },
     },
   };
 }
@@ -130,6 +131,10 @@ function normalizeSession(raw: Session): Session {
       },
       historico: raw.permisos?.historico ?? { socios: false },
       configuracion: raw.permisos?.configuracion ?? { ver: false, editar: false },
+      finanzas: {
+        ver: Boolean(raw.permisos?.finanzas?.ver),
+        editar: Boolean(raw.permisos?.finanzas?.editar),
+      },
     },
   };
 }

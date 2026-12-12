@@ -40,6 +40,7 @@ export interface SessionPermisos {
   usuarios: { verTodos: boolean; cambiarRol: boolean; aceptar: boolean; eliminar: boolean };
   historico: { socios: boolean };
   configuracion: { ver: boolean; editar: boolean };
+  finanzas?: { ver: boolean; editar: boolean };
 }
 
 export interface Session {
@@ -164,6 +165,8 @@ export interface ListsData {
   asistencia: string[];
   tiposActividad: string[];
   estados: string[];
+  becas?: string[];
+  categoriasFondos?: string[];
   unidades: UnidadOption[];
   patrullas: PatrullaOption[];
   jerarquias: JerarquiaOption[];
@@ -456,6 +459,71 @@ export interface UsuarioItem {
   rol: string;
   rolNombre?: string;
   estado: EstadoUsuario;
+  tesorero?: SiNo;
+}
+
+export interface FinanzasConfig {
+  cuota: number;
+  inscripcion: number;
+  ultimaModificacion?: string;
+}
+
+export interface CuotaCobroItem {
+  id: string;
+  fechaPago: string;
+  ramaMomento: string;
+  concepto: string;
+  mesCuota: number | null;
+  montoBase: number;
+  becaAplicada: string;
+  montoCobrado: number;
+  estadoRegistro: string;
+  modificadoPor: string;
+}
+
+export interface CuotaAnualSocioItem {
+  idSocio: string;
+  nombres: string;
+  dni: string;
+  rama: string;
+  posicion: string;
+  becaVigente: string;
+  estadoInscripcion: string;
+  mesesAdeudados: number[];
+  alertaMorosidad: boolean;
+  cobros: CuotaCobroItem[];
+}
+
+export interface ListCuotasAnualResponse {
+  anio: number;
+  valoresVigentes: {
+    cuota: number;
+    inscripcion: number;
+  };
+  items: CuotaAnualSocioItem[];
+}
+
+export interface FondoMovimientoItem {
+  id: string;
+  fecha: string;
+  tipo: 'Ingreso' | 'Egreso';
+  rama: string;
+  categoria: string;
+  descripcion: string;
+  monto: number;
+  estadoRegistro: string;
+  esCalculado: boolean;
+  editable: boolean;
+  modificadoPor: string;
+}
+
+export interface ListFondosResponse {
+  totales: {
+    ingresos: number;
+    egresos: number;
+    saldo: number;
+  };
+  movimientos: FondoMovimientoItem[];
 }
 
 export type HistoricoModulo = 'socios' | 'datosUnidad' | 'especialidades' | 'asistencias';
@@ -474,6 +542,8 @@ export type PageId =
   | 'familias'
   | 'datosRamas'
   | 'asistencias'
+  | 'cuotas'
+  | 'fondos'
   | 'usuarios'
   | 'configuracion';
 

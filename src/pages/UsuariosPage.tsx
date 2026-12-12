@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { call } from '../services/api';
 import {
   ApiError,
+  type SiNo,
   type SocioParaSelect,
   type UsuarioItem,
 } from '../types';
@@ -50,6 +51,7 @@ export const UsuariosPage: React.FC = () => {
   const [nickname, setNickname] = useState('');
   const [rol, setRol] = useState('');
   const [idSocio, setIdSocio] = useState('');
+  const [tesorero, setTesorero] = useState<SiNo>('No');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,9 +61,11 @@ export const UsuariosPage: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const canVerTodos = Boolean(session?.permisos.usuarios.verTodos);
   const canCambiarRol = Boolean(session?.permisos.usuarios.cambiarRol);
   const canAceptar = Boolean(session?.permisos.usuarios.aceptar);
   const canEliminar = Boolean(session?.permisos.usuarios.eliminar);
+  const canManageUsuarios = canVerTodos || canCambiarRol || canAceptar;
   const isCurrentAdminSistema = isAdminSistemaRole(session?.rol, session?.rolNombre);
 
   const isOwnRow = useCallback(
@@ -120,6 +124,7 @@ export const UsuariosPage: React.FC = () => {
     setNickname('');
     setRol('');
     setIdSocio('');
+    setTesorero('No');
     setSociosOptions([]);
     setFieldErrors({});
     setSaveError(null);
@@ -134,6 +139,7 @@ export const UsuariosPage: React.FC = () => {
       setNickname(user.nickname || '');
       setRol(user.rol || '');
       setIdSocio(user.idSocio || '');
+      setTesorero(user.tesorero === 'Sí' ? 'Sí' : 'No');
       setSociosOptions([]);
       setFieldErrors({});
       setSaveError(null);
@@ -188,6 +194,7 @@ export const UsuariosPage: React.FC = () => {
           mail: mail.trim(),
           idSocio: idSocio || null,
           rol,
+          tesorero,
           nickname: nickname.trim(),
         });
         setSuccessMessage(t('usuarios.exito.agregado'));
@@ -197,6 +204,7 @@ export const UsuariosPage: React.FC = () => {
           nickname: nickname.trim(),
           rol,
           idSocio: idSocio || null,
+          tesorero,
         });
         setSuccessMessage(t('usuarios.exito.actualizado'));
       }
@@ -236,8 +244,8 @@ export const UsuariosPage: React.FC = () => {
     }
   };
 
-  const columns: TableColumn<UsuarioItem>[] = useMemo(
-    () => [
+  const columns: TableColumn<UsuarioItem>[] = useMemo(() => {
+    const cols: TableColumn<UsuarioItem>[] = [
       { key: 'mail', header: t('usuarios.col.mail'), accessor: (r) => r.mail },
       {
         key: 'socio',
@@ -258,31 +266,41 @@ export const UsuariosPage: React.FC = () => {
             ? resolveOptionName(lists?.roles, r.rol)
             : t('mensajesGenerales.select.sinAsignar')),
       },
-      {
-        key: 'estado',
-        header: t('usuarios.col.estado'),
-        accessor: (r) => r.estado,
-        render: (r) => (
-          <span
-            className={
-              r.estado === 'activo'
-                ? 'text-[#1B5E3F] font-medium'
-                : r.estado === 'pendiente'
-                  ? 'text-[#B45309] font-medium'
-                  : 'text-[#66736A]'
-            }
-          >
-            {r.estado === 'activo'
-              ? t('usuarios.estado.activo')
+    ];
+
+    if (canManageUsuarios) {
+      cols.push({
+        key: 'tesorero',
+        header: 'Tesorero',
+        accessor: (r) => r.tesorero || 'No',
+      });
+    }
+
+    cols.push({
+      key: 'estado',
+      header: t('usuarios.col.estado'),
+      accessor: (r) => r.estado,
+      render: (r) => (
+        <span
+          className={
+            r.estado === 'activo'
+              ? 'text-[#1B5E3F] font-medium'
               : r.estado === 'pendiente'
-                ? t('usuarios.estado.pendiente')
-                : t('usuarios.estado.inactivo')}
-          </span>
-        ),
-      },
-    ],
-    [lists, t]
-  );
+                ? 'text-[#B45309] font-medium'
+                : 'text-[#66736A]'
+          }
+        >
+          {r.estado === 'activo'
+            ? t('usuarios.estado.activo')
+            : r.estado === 'pendiente'
+              ? t('usuarios.estado.pendiente')
+              : t('usuarios.estado.inactivo')}
+        </span>
+      ),
+    });
+
+    return cols;
+  }, [canManageUsuarios, lists, t]);
 
   const actions: RowAction<UsuarioItem>[] = useMemo(
     () => [
@@ -486,6 +504,25 @@ export const UsuariosPage: React.FC = () => {
               ))}
             </SelectInput>
           </FormField>
+
+          {canManageUsuarios && (
+            <FormField
+              label="Tesorero"
+              htmlFor="usr-tesorero"
+              error={fieldErrors.tesorero}
+            >
+              <SelectInput
+                id="usr-tesorero"
+                value={tesorero}
+                onChange={(e) => setTesorero(e.target.value === 'Sí' ? 'Sí' : 'No')}
+                hasError={Boolean(fieldErrors.tesorero)}
+                disabled={saving || !canEditRolSocio}
+              >
+                <option value="No">No</option>
+                <option value="Sí">Sí</option>
+              </SelectInput>
+            </FormField>
+          )}
 
           <FormField
             label={t('usuarios.form.labelNickname')}

@@ -212,6 +212,15 @@ const LISTS: ListsData = {
   asistencia: ['Presente', 'Ausente', 'Justificado'],
   tiposActividad: ['Reunión de Sábado', 'Campamento', 'Salida / Excursión', 'Servicio Comunitario', 'Acantonamiento'],
   estados: ['activo', 'pendiente', 'inactivo'],
+  becas: ['0%', '25%', '50%', '75%', '100%'],
+  categoriasFondos: [
+    'Materiales de Unidad',
+    'Campamentos y Salidas',
+    'Equipamiento de Grupo',
+    'Servicios y Mantenimiento',
+    'Eventos y Beneficios',
+    'Otros',
+  ],
   unidades: [
     { id: 'UNT-001', nombre: 'Manada Waingunga', rama: 'Lobatos', activa: true },
     { id: 'UNT-002', nombre: 'Manada Seeonee', rama: 'Lobatos', activa: true },
@@ -988,6 +997,7 @@ const mockUsuarios: UsuarioItem[] = [
     nickname: 'Águila Serena',
     rol: 'DGT-001',
     estado: 'activo',
+    tesorero: 'Sí',
   },
   {
     id: 'USR-002',
@@ -997,6 +1007,7 @@ const mockUsuarios: UsuarioItem[] = [
     nickname: 'Loba Fiel',
     rol: 'DGT-003',
     estado: 'activo',
+    tesorero: 'No',
   },
   {
     id: 'USR-003',
@@ -1006,6 +1017,7 @@ const mockUsuarios: UsuarioItem[] = [
     nickname: 'Búho Atento',
     rol: 'DGT-004',
     estado: 'activo',
+    tesorero: 'No',
   },
   {
     id: 'USR-004',
@@ -1015,6 +1027,7 @@ const mockUsuarios: UsuarioItem[] = [
     nickname: 'Carolina',
     rol: '',
     estado: 'pendiente',
+    tesorero: 'No',
   },
   {
     id: 'USR-005',
@@ -1024,6 +1037,7 @@ const mockUsuarios: UsuarioItem[] = [
     nickname: 'Rodrigo',
     rol: 'DGT-004',
     estado: 'inactivo',
+    tesorero: 'No',
   },
 ];
 
@@ -2005,6 +2019,9 @@ export async function mockCall(action: string, params: Record<string, unknown> =
         }
         target.rol = newRol;
         target.idSocio = newIdSocio;
+        if (params.tesorero !== undefined) {
+          target.tesorero = params.tesorero === 'Sí' ? 'Sí' : 'No';
+        }
         const soc = mockSocios.find((s) => s.socio.id === newIdSocio);
         target.nombres = soc ? soc.socio.nombres : '';
       }

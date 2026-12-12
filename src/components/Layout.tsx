@@ -6,9 +6,11 @@ import {
   Home,
   Layers,
   LogOut,
+  Receipt,
   Settings,
   Shield,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import type { PageId } from '../types';
@@ -33,6 +35,8 @@ export const Layout: React.FC<LayoutProps> = ({
 }) => {
   const { session, logout, previewActive, setPreviewActive, t } = useAuth();
   if (!session) return null;
+
+  const canVerFinanzas = Boolean(session.permisos.finanzas?.ver);
 
   const allNavItems: NavItem[] = [
     { id: 'inicio', label: t('nav.inicio'), icon: Home, visible: true },
@@ -59,6 +63,18 @@ export const Layout: React.FC<LayoutProps> = ({
       label: t('nav.asistencias'),
       icon: CalendarCheck,
       visible: session.permisos.asistencias.ver,
+    },
+    {
+      id: 'cuotas',
+      label: 'Cuotas',
+      icon: Receipt,
+      visible: canVerFinanzas,
+    },
+    {
+      id: 'fondos',
+      label: 'Fondos',
+      icon: Wallet,
+      visible: canVerFinanzas,
     },
     { id: 'usuarios', label: t('nav.usuarios'), icon: Shield, visible: true },
     {

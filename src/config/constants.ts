@@ -34,6 +34,15 @@ export const REAL_ACTIONS: readonly string[] = [
   'listConfigRegistro',
   'getConfigCampos',
   'saveConfigCampo',
+  'getFinanzasConfig',
+  'saveValoresVigentes',
+  'listCuotasAnual',
+  'saveEstadoAnualSocio',
+  'registrarCobroCuota',
+  'anularCobroCuota',
+  'listFondos',
+  'saveMovimientoFondo',
+  'anularMovimientoFondo',
 ];
 
 export const UNIDAD_TODAS_ID = 'UNT-011';

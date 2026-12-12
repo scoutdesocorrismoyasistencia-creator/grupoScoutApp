@@ -9,6 +9,8 @@ import { SociosPage } from './pages/SociosPage';
 import { DatosFamiliasPage } from './pages/DatosFamiliasPage';
 import { DatosRamasPage } from './pages/DatosRamasPage';
 import { AsistenciasPage } from './pages/AsistenciasPage';
+import { CuotasPage } from './pages/CuotasPage';
+import { FondosPage } from './pages/FondosPage';
 import { UsuariosPage } from './pages/UsuariosPage';
 import { ConfiguracionPage } from './pages/ConfiguracionPage';
 
@@ -46,6 +48,8 @@ const AppContent: React.FC = () => {
     );
   }
 
+  const canVerFinanzas = Boolean(session.permisos.finanzas?.ver);
+
   const safePage: PageId =
     currentPage === 'socios' && !session.permisos.socios.ver
       ? 'inicio'
@@ -57,9 +61,11 @@ const AppContent: React.FC = () => {
           ? 'inicio'
           : currentPage === 'asistencias' && !session.permisos.asistencias.ver
             ? 'inicio'
-            : currentPage === 'configuracion' && !session.permisos.configuracion.ver
+            : (currentPage === 'cuotas' || currentPage === 'fondos') && !canVerFinanzas
               ? 'inicio'
-              : currentPage;
+              : currentPage === 'configuracion' && !session.permisos.configuracion.ver
+                ? 'inicio'
+                : currentPage;
 
   const sessionKey = `${session.rol}-${session.estado}-${session.mail}`;
 
@@ -80,6 +86,8 @@ const AppContent: React.FC = () => {
       {safePage === 'familias' && <DatosFamiliasPage />}
       {safePage === 'datosRamas' && <DatosRamasPage />}
       {safePage === 'asistencias' && <AsistenciasPage />}
+      {safePage === 'cuotas' && canVerFinanzas && <CuotasPage />}
+      {safePage === 'fondos' && canVerFinanzas && <FondosPage />}
       {safePage === 'usuarios' && <UsuariosPage />}
       {safePage === 'configuracion' && <ConfiguracionPage />}
     </Layout>
