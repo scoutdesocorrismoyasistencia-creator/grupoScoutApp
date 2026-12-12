@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Phone, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import { ApiError, type FamiliaItem, type ListFamiliasResponse } from '../types';
 import { resolveOptionName } from '../utils/format';
@@ -19,44 +20,58 @@ export const DatosFamiliasPage: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchFamilias = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) {
-      const cached = getCached<ListFamiliasResponse>('listFamilias', {});
-      if (cached !== undefined) {
-        setItems(cached.items ?? []);
-        setLoading(false);
-        setError(null);
-        return;
+  const fetchFamilias = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      if (!forceRefresh) {
+        const cached = getCached<ListFamiliasResponse>('listFamilias', {});
+        if (cached !== undefined) {
+          setItems(cached.items ?? []);
+          setLoading(false);
+          setError(null);
+          return;
+        }
       }
-    }
 
-    if (forceRefresh) {
-      invalidateCachePrefixes(['listFamilias', 'getSocio']);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<ListFamiliasResponse>('listFamilias', {}, { forceRefresh });
-      setItems(res.items ?? []);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'No se pudieron cargar los datos familiares.'
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (invalidateOwn) {
+        invalidateCachePrefixes(['listFamilias', 'getSocio']);
+      }
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<ListFamiliasResponse>(
+          'listFamilias',
+          {},
+          { forceRefresh }
+        );
+        setItems(res.items ?? []);
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudieron cargar los datos familiares.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void fetchFamilias();
   }, [fetchFamilias]);
 
+  useCacheInvalidation(['listFamilias'], () => {
+    void fetchFamilias(true, false);
+  });
+
   const { openDetail, successMessage, dismissSuccess, modals } = useSocioModals({
     source: 'familias',
-    onSaved: () => fetchFamilias(true),
   });
 
   const columns: TableColumn<FamiliaItem>[] = useMemo(
@@ -344,7 +359,7 @@ export const DatosFamiliasPage: React.FC = () => {
         <button
           type="button"
           disabled={loading || refreshing}
-          onClick={() => void fetchFamilias(true)}
+          onClick={() => void fetchFamilias(true, true)}
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
@@ -363,7 +378,7 @@ export const DatosFamiliasPage: React.FC = () => {
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchFamilias(true)}
+        onRetry={() => void fetchFamilias(true, true)}
         searchPlaceholder={t('familias.buscar')}
         emptyTitle={t('familias.vacio.titulo')}
         emptyDescription={t('familias.vacio.desc')}

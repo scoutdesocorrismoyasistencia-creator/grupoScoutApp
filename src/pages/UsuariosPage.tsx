@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -89,40 +90,50 @@ export const UsuariosPage: React.FC = () => {
     [isCurrentAdminSistema]
   );
 
-  const fetchUsers = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) {
-      const cached = getCached<UsuarioItem[]>('listUsuarios', {});
-      if (cached !== undefined) {
-        setUsers(cached);
-        setLoading(false);
-        setError(null);
-        return;
+  const fetchUsers = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      if (!forceRefresh) {
+        const cached = getCached<UsuarioItem[]>('listUsuarios', {});
+        if (cached !== undefined) {
+          setUsers(cached);
+          setLoading(false);
+          setError(null);
+          return;
+        }
       }
-    }
 
-    if (forceRefresh) {
-      invalidateCachePrefixes(['listUsuarios']);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<UsuarioItem[]>('listUsuarios', {}, { forceRefresh });
-      setUsers(res);
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : 'No se pudo cargar la lista de usuarios.'
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (invalidateOwn) {
+        invalidateCachePrefixes(['listUsuarios']);
+      }
+
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<UsuarioItem[]>('listUsuarios', {}, { forceRefresh });
+        setUsers(res);
+      } catch (err) {
+        setError(
+          err instanceof ApiError ? err.message : 'No se pudo cargar la lista de usuarios.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void fetchUsers();
   }, [fetchUsers]);
+
+  useCacheInvalidation(['listUsuarios'], () => {
+    void fetchUsers(true, false);
+  });
 
   const loadSociosOptions = useCallback(async () => {
     setSociosLoading(true);
@@ -231,7 +242,6 @@ export const UsuariosPage: React.FC = () => {
       }
 
       setModalOpen(false);
-      await fetchUsers(true);
       if (isOwnEditing) {
         await refreshSession();
       }
@@ -255,7 +265,6 @@ export const UsuariosPage: React.FC = () => {
       await call('deleteUsuario', { id: deleteTarget.id });
       setDeleteTarget(null);
       setSuccessMessage(t('usuarios.exito.eliminado'));
-      await fetchUsers(true);
     } catch (err) {
       setDeleteError(
         err instanceof ApiError ? err.message : 'No se pudo eliminar el usuario.'
@@ -374,7 +383,7 @@ export const UsuariosPage: React.FC = () => {
           <button
             type="button"
             disabled={loading || refreshing}
-            onClick={() => void fetchUsers(true)}
+            onClick={() => void fetchUsers(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
@@ -408,7 +417,7 @@ export const UsuariosPage: React.FC = () => {
         actions={actions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchUsers(true)}
+        onRetry={() => void fetchUsers(true, true)}
         searchPlaceholder={t('usuarios.buscar')}
         emptyTitle={t('usuarios.vacio.titulo')}
         emptyDescription={t('usuarios.vacio.desc')}

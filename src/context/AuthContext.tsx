@@ -151,7 +151,10 @@ function normalizeSession(raw: Session): Session {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const cacheMapRef = useRef<Map<string, unknown>>(new Map());
+  const cacheMapRef = useRef<Map<string, unknown> | null>(null);
+  if (cacheMapRef.current === null) {
+    cacheMapRef.current = new Map<string, unknown>();
+  }
   bindCacheMap(cacheMapRef.current);
 
   const bootstrapInicioRef = useRef<InicioData | null>(null);

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -192,94 +193,108 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchTabData = useCallback(async (forceRefresh = false) => {
-    const params: Record<string, unknown> = {
-      rama,
-      unidad,
-      activo: activos,
-    };
-    if (desde) params.desde = desde;
-    if (hasta) params.hasta = hasta;
+  const fetchTabData = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      const params: Record<string, unknown> = {
+        rama,
+        unidad,
+        activo: activos,
+      };
+      if (desde) params.desde = desde;
+      if (hasta) params.hasta = hasta;
 
-    setFilterErrors({});
+      setFilterErrors({});
 
-    if (activeTab === 'datosUnidad' && canDatosUnidad) {
-      if (!forceRefresh) {
-        const cached = getCached<ListDatosRamaResponse>('listDatosRama', params);
-        if (cached !== undefined) {
-          setUnidadData(cached);
+      if (activeTab === 'datosUnidad' && canDatosUnidad) {
+        if (!forceRefresh) {
+          const cached = getCached<ListDatosRamaResponse>('listDatosRama', params);
+          if (cached !== undefined) {
+            setUnidadData(cached);
+            setUnidadLoading(false);
+            setUnidadError(null);
+            return;
+          }
+        }
+        if (invalidateOwn) {
+          invalidateCachePrefixes(['listDatosRama', 'getDatosRama']);
+        }
+        if (forceRefresh) {
+          setRefreshing(true);
+        } else {
+          setUnidadLoading(true);
+        }
+        setUnidadError(null);
+        try {
+          const res = await call<ListDatosRamaResponse>('listDatosRama', params, {
+            forceRefresh,
+          });
+          setUnidadData(res);
+        } catch (err) {
+          if (err instanceof ApiError) {
+            if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
+            setUnidadError(err.message);
+          } else {
+            setUnidadError('No se pudieron cargar los datos de unidad.');
+          }
+        } finally {
           setUnidadLoading(false);
-          setUnidadError(null);
-          return;
+          setRefreshing(false);
         }
-      }
-      if (forceRefresh) {
-        invalidateCachePrefixes(['listDatosRama', 'getDatosRama']);
-        setRefreshing(true);
-      } else {
-        setUnidadLoading(true);
-      }
-      setUnidadError(null);
-      try {
-        const res = await call<ListDatosRamaResponse>('listDatosRama', params, {
-          forceRefresh,
-        });
-        setUnidadData(res);
-      } catch (err) {
-        if (err instanceof ApiError) {
-          if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
-          setUnidadError(err.message);
+      } else if (activeTab === 'especialidades' && canEspecialidades) {
+        if (!forceRefresh) {
+          const cached = getCached<ListEspecialidadesResponse>(
+            'listEspecialidades',
+            params
+          );
+          if (cached !== undefined) {
+            setEspData(cached);
+            setEspLoading(false);
+            setEspError(null);
+            return;
+          }
+        }
+        if (invalidateOwn) {
+          invalidateCachePrefixes(['listEspecialidades']);
+        }
+        if (forceRefresh) {
+          setRefreshing(true);
         } else {
-          setUnidadError('No se pudieron cargar los datos de unidad.');
+          setEspLoading(true);
         }
-      } finally {
-        setUnidadLoading(false);
-        setRefreshing(false);
-      }
-    } else if (activeTab === 'especialidades' && canEspecialidades) {
-      if (!forceRefresh) {
-        const cached = getCached<ListEspecialidadesResponse>(
-          'listEspecialidades',
-          params
-        );
-        if (cached !== undefined) {
-          setEspData(cached);
+        setEspError(null);
+        try {
+          const res = await call<ListEspecialidadesResponse>(
+            'listEspecialidades',
+            params,
+            { forceRefresh }
+          );
+          setEspData(res);
+        } catch (err) {
+          if (err instanceof ApiError) {
+            if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
+            setEspError(err.message);
+          } else {
+            setEspError('No se pudieron cargar las especialidades.');
+          }
+        } finally {
           setEspLoading(false);
-          setEspError(null);
-          return;
+          setRefreshing(false);
         }
       }
-      if (forceRefresh) {
-        invalidateCachePrefixes(['listEspecialidades']);
-        setRefreshing(true);
-      } else {
-        setEspLoading(true);
-      }
-      setEspError(null);
-      try {
-        const res = await call<ListEspecialidadesResponse>(
-          'listEspecialidades',
-          params,
-          { forceRefresh }
-        );
-        setEspData(res);
-      } catch (err) {
-        if (err instanceof ApiError) {
-          if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
-          setEspError(err.message);
-        } else {
-          setEspError('No se pudieron cargar las especialidades.');
-        }
-      } finally {
-        setEspLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, [activeTab, rama, unidad, activos, desde, hasta, canDatosUnidad, canEspecialidades]);
+    },
+    [activeTab, rama, unidad, activos, desde, hasta, canDatosUnidad, canEspecialidades]
+  );
 
   useEffect(() => {
     void fetchTabData();
   }, [fetchTabData]);
+
+  useCacheInvalidation(
+    [activeTab === 'datosUnidad' ? 'listDatosRama' : 'listEspecialidades'],
+    () => {
+      void fetchTabData(true, false);
+    }
+  );
 
   // Open Datos Unidad 2-tab modal
   const openDatosUnidadModal = useCallback(async (row: DatosRamaItem) => {
@@ -357,7 +372,6 @@ export const DatosRamasPage: React.FC = () => {
       });
       setDrModalOpen(false);
       setSuccessMessage(t('datosRamas.unidad.exitoGuardado'));
-      await fetchTabData(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setDrFieldErrors(err.fields);
@@ -473,7 +487,6 @@ export const DatosRamasPage: React.FC = () => {
           ? t('datosRamas.esp.exitoActualizada')
           : t('datosRamas.esp.exitoOtorgada')
       );
-      await fetchTabData(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setEspFieldErrors(err.fields);
@@ -730,7 +743,7 @@ export const DatosRamasPage: React.FC = () => {
               refreshing ||
               (activeTab === 'datosUnidad' ? unidadLoading : espLoading)
             }
-            onClick={() => void fetchTabData(true)}
+            onClick={() => void fetchTabData(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw
@@ -926,7 +939,7 @@ export const DatosRamasPage: React.FC = () => {
           actions={datosUnidadActions}
           loading={unidadLoading}
           error={unidadError}
-          onRetry={() => void fetchTabData(true)}
+          onRetry={() => void fetchTabData(true, true)}
           searchPlaceholder={t('datosRamas.unidad.buscar')}
           emptyTitle={t('datosRamas.unidad.vacioTitulo')}
           emptyDescription={t('datosRamas.unidad.vacioDesc')}
@@ -944,7 +957,7 @@ export const DatosRamasPage: React.FC = () => {
           actions={espActions}
           loading={espLoading}
           error={espError}
-          onRetry={() => void fetchTabData(true)}
+          onRetry={() => void fetchTabData(true, true)}
           searchPlaceholder={t('datosRamas.esp.buscar')}
           emptyTitle={t('datosRamas.esp.vacioTitulo')}
           emptyDescription={t('datosRamas.esp.vacioDesc')}

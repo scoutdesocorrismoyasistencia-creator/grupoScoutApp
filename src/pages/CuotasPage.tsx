@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -168,51 +169,61 @@ export const CuotasPage: React.FC = () => {
     return base;
   }, [lists?.becas]);
 
-  const fetchCuotas = useCallback(async (forceRefresh = false) => {
-    const params = {
-      anio,
-      incluirAnulados,
-    };
+  const fetchCuotas = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      const params = {
+        anio,
+        incluirAnulados,
+      };
 
-    if (!forceRefresh) {
-      const cached = getCached<ListCuotasAnualResponse>('listCuotasAnual', params);
-      if (cached !== undefined) {
-        setData(cached);
-        setLoading(false);
-        setError(null);
-        return;
+      if (!forceRefresh) {
+        const cached = getCached<ListCuotasAnualResponse>('listCuotasAnual', params);
+        if (cached !== undefined) {
+          setData(cached);
+          setLoading(false);
+          setError(null);
+          return;
+        }
       }
-    }
 
-    if (forceRefresh) {
-      invalidateCachePrefixes(['listCuotasAnual', 'getFinanzasConfig']);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<ListCuotasAnualResponse>(
-        'listCuotasAnual',
-        params,
-        { forceRefresh }
-      );
-      setData(res);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudo cargar el listado de cuotas.'
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [anio, incluirAnulados]);
+      if (invalidateOwn) {
+        invalidateCachePrefixes(['listCuotasAnual', 'getFinanzasConfig']);
+      }
+
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<ListCuotasAnualResponse>(
+          'listCuotasAnual',
+          params,
+          { forceRefresh }
+        );
+        setData(res);
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudo cargar el listado de cuotas.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [anio, incluirAnulados]
+  );
 
   useEffect(() => {
     void fetchCuotas();
   }, [fetchCuotas]);
+
+  useCacheInvalidation(['listCuotasAnual'], () => {
+    void fetchCuotas(true, false);
+  });
 
   const filteredItems = useMemo(() => {
     const items = data?.items ?? [];
@@ -301,7 +312,6 @@ export const CuotasPage: React.FC = () => {
       });
       setValoresModalOpen(false);
       setSuccessMessage('Valores vigentes actualizados correctamente.');
-      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setValoresFieldErrors(err.fields);
@@ -330,7 +340,6 @@ export const CuotasPage: React.FC = () => {
       setSuccessMessage(
         `Beca actualizada a ${nuevaBeca} para ${socio.nombres}.`
       );
-      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         const fieldMsg = err.fields
@@ -384,7 +393,6 @@ export const CuotasPage: React.FC = () => {
       setSuccessMessage(
         `Inscripción actualizada a "${estado}" para ${nombre}.`
       );
-      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setInscripcionFieldErrors(err.fields);
@@ -432,7 +440,6 @@ export const CuotasPage: React.FC = () => {
       setSuccessMessage(
         `Cobro de ${mesNombre} ${anio} registrado para ${socioNombre}.`
       );
-      await fetchCuotas(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setCobroFieldErrors(err.fields);
@@ -453,7 +460,6 @@ export const CuotasPage: React.FC = () => {
       await call('anularCobroCuota', { id: anularTarget.id });
       setAnularTarget(null);
       setSuccessMessage('Cobro anulado correctamente.');
-      await fetchCuotas(true);
     } catch (err) {
       setAnularError(
         err instanceof ApiError
@@ -484,7 +490,7 @@ export const CuotasPage: React.FC = () => {
           <button
             type="button"
             disabled={loading || refreshing}
-            onClick={() => void fetchCuotas(true)}
+            onClick={() => void fetchCuotas(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw
@@ -641,7 +647,7 @@ export const CuotasPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={() => void fetchCuotas(true)} />}
+      {error && <ErrorBanner message={error} onRetry={() => void fetchCuotas(true, true)} />}
 
       {loading ? (
         <div className="bg-white border border-[#DCE2DC] rounded-lg overflow-hidden">

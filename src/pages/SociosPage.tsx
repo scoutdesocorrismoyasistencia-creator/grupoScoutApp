@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -37,43 +38,60 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   const [historicoSocioId, setHistoricoSocioId] = useState<string>('');
   const [historicoFromMenu, setHistoricoFromMenu] = useState(false);
 
-  const fetchSocios = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) {
-      const cached = getCached<ListSociosResponse>('listSocios', {});
-      if (cached !== undefined) {
-        setData(cached);
-        setLoading(false);
-        setError(null);
-        return;
+  const fetchSocios = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      if (!forceRefresh) {
+        const cached = getCached<ListSociosResponse>('listSocios', {});
+        if (cached !== undefined) {
+          setData(cached);
+          setLoading(false);
+          setError(null);
+          return;
+        }
       }
-    }
 
-    if (forceRefresh) {
-      invalidateCachePrefixes(['listSocios', 'getSocio']);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<ListSociosResponse>('listSocios', {}, { forceRefresh });
-      setData(res);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo cargar la lista de socios.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (invalidateOwn) {
+        invalidateCachePrefixes(['listSocios', 'getSocio']);
+      }
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<ListSociosResponse>(
+          'listSocios',
+          {},
+          { forceRefresh }
+        );
+        setData(res);
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudo cargar la lista de socios.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void fetchSocios();
   }, [fetchSocios]);
 
-  const { openDetail, openNewForm, successMessage, dismissSuccess, modals } = useSocioModals({
-    source: 'socios',
-    onSaved: () => fetchSocios(true),
+  useCacheInvalidation(['listSocios'], () => {
+    void fetchSocios(true, false);
   });
+
+  const { openDetail, openNewForm, successMessage, dismissSuccess, modals } =
+    useSocioModals({
+      source: 'socios',
+    });
 
   useEffect(() => {
     if (initialSocioId) {
@@ -197,7 +215,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
           <button
             type="button"
             disabled={loading || refreshing}
-            onClick={() => void fetchSocios(true)}
+            onClick={() => void fetchSocios(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
@@ -243,7 +261,7 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchSocios(true)}
+        onRetry={() => void fetchSocios(true, true)}
         searchPlaceholder={t('socios.buscar')}
         emptyTitle={t('socios.vacio.titulo')}
         emptyDescription={t('socios.vacio.desc')}

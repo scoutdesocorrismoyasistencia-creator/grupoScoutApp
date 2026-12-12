@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -31,42 +32,51 @@ export const InicioPage: React.FC<InicioPageProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'altas' | 'sinCompletar'>('altas');
 
-  const fetchInicio = useCallback(async (forceRefresh = false) => {
-    if (!forceRefresh) {
-      const cached = getCached<InicioData>('getInicio', {});
-      if (cached !== undefined) {
-        setData(cached);
-        setLoading(false);
-        setError(null);
-        return;
+  const fetchInicio = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      if (!forceRefresh) {
+        const cached = getCached<InicioData>('getInicio', {});
+        if (cached !== undefined) {
+          setData(cached);
+          setLoading(false);
+          setError(null);
+          return;
+        }
       }
-    }
 
-    if (forceRefresh) {
-      invalidateCachePrefixes(['getInicio']);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<InicioData>('getInicio', {}, { forceRefresh });
-      setData(res);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudo cargar el resumen inicial.'
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      if (invalidateOwn) {
+        invalidateCachePrefixes(['getInicio']);
+      }
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<InicioData>('getInicio', {}, { forceRefresh });
+        setData(res);
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudo cargar el resumen inicial.'
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     void fetchInicio();
   }, [fetchInicio]);
+
+  useCacheInvalidation(['getInicio'], () => {
+    void fetchInicio(true, false);
+  });
 
   const statItems: StatItem[] = useMemo(
     () => [
@@ -172,7 +182,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
         <button
           type="button"
           disabled={loading || refreshing}
-          onClick={() => void fetchInicio(true)}
+          onClick={() => void fetchInicio(true, true)}
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
@@ -180,7 +190,7 @@ export const InicioPage: React.FC<InicioPageProps> = ({
         </button>
       </div>
 
-      {error && <ErrorBanner message={error} onRetry={() => void fetchInicio(true)} />}
+      {error && <ErrorBanner message={error} onRetry={() => void fetchInicio(true, true)} />}
 
       <StatCards items={statItems} columns={5} />
 

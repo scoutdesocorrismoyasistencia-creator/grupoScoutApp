@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { Plus, Trash2, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { call, getCached } from '../services/api';
 import {
   ApiError,
   type ResponsableRecord,
@@ -103,23 +104,48 @@ export function useSocioModals({
     [fieldErrors]
   );
 
-  const openDetail = useCallback(async (id: string) => {
-    setDetailOpen(true);
-    setDetailTargetId(id);
-    setDetailLoading(true);
-    setDetailError(null);
-    setDetailData(null);
-    try {
-      const res = await call<SocioDetailResponse>('getSocio', { id });
-      setDetailData(res);
-    } catch (err) {
-      setDetailError(
-        err instanceof ApiError ? err.message : 'No se pudo cargar la ficha del socio.'
-      );
-    } finally {
-      setDetailLoading(false);
+  const openDetail = useCallback(
+    async (id: string, forceRefresh = false) => {
+      setDetailOpen(true);
+      setDetailTargetId(id);
+      setDetailError(null);
+
+      if (!forceRefresh) {
+        const cached = getCached<SocioDetailResponse>('getSocio', { id });
+        if (cached !== undefined) {
+          setDetailData(cached);
+          setDetailLoading(false);
+          return;
+        }
+      }
+
+      setDetailLoading(true);
+      setDetailData(null);
+      try {
+        const res = await call<SocioDetailResponse>(
+          'getSocio',
+          { id },
+          { forceRefresh }
+        );
+        setDetailData(res);
+      } catch (err) {
+        setDetailError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudo cargar la ficha del socio.'
+        );
+      } finally {
+        setDetailLoading(false);
+      }
+    },
+    []
+  );
+
+  useCacheInvalidation(['getSocio'], () => {
+    if (detailOpen && detailTargetId) {
+      void openDetail(detailTargetId, true);
     }
-  }, []);
+  });
 
   const openNewForm = useCallback(() => {
     const defaultRama = lists?.ramas[0] ?? 'Lobatos';
@@ -484,7 +510,7 @@ export function useSocioModals({
         ) : detailError ? (
           <ErrorBanner
             message={detailError}
-            onRetry={() => detailTargetId && void openDetail(detailTargetId)}
+            onRetry={() => detailTargetId && void openDetail(detailTargetId, true)}
           />
         ) : detailData ? (
           <SocioConsultaView

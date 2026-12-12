@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useCacheInvalidation } from '../../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../../services/api';
 import {
   ApiError,
@@ -51,6 +52,7 @@ const HistoricoModalBody: React.FC<{
   const [idSocio, setIdSocio] = useState(initialIdSocio);
   const [reloadTick, setReloadTick] = useState(0);
   const forceNextRef = useRef(false);
+  const invalidateOwnRef = useRef(false);
 
   const [data, setData] = useState<HistoricoResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,6 +62,8 @@ const HistoricoModalBody: React.FC<{
     let cancelled = false;
     const forceRefresh = forceNextRef.current;
     forceNextRef.current = false;
+    const invalidateOwn = invalidateOwnRef.current;
+    invalidateOwnRef.current = false;
 
     const filtros: Record<string, string> = {};
     if (rama) filtros.rama = rama;
@@ -78,7 +82,7 @@ const HistoricoModalBody: React.FC<{
         setError(null);
         return;
       }
-    } else {
+    } else if (invalidateOwn) {
       invalidateCachePrefixes(['getHistorico']);
     }
 
@@ -109,8 +113,15 @@ const HistoricoModalBody: React.FC<{
     };
   }, [modulo, rama, unidad, idSocio, desde, hasta, reloadTick]);
 
+  useCacheInvalidation(['getHistorico'], () => {
+    forceNextRef.current = true;
+    invalidateOwnRef.current = false;
+    setReloadTick((n) => n + 1);
+  });
+
   const handleRefresh = () => {
     forceNextRef.current = true;
+    invalidateOwnRef.current = true;
     setReloadTick((n) => n + 1);
   };
 

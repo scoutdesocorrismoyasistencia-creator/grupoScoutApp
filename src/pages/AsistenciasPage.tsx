@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -124,61 +125,75 @@ export const AsistenciasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchAsistencias = useCallback(async (forceRefresh = false) => {
-    const params: Record<string, unknown> = {
-      rama,
-      unidad,
-      activo: activos,
-    };
-    if (desde) params.desde = desde;
-    if (hasta) params.hasta = hasta;
+  const fetchAsistencias = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      const params: Record<string, unknown> = {
+        rama,
+        unidad,
+        activo: activos,
+      };
+      if (desde) params.desde = desde;
+      if (hasta) params.hasta = hasta;
 
-    setFilterErrors({});
+      setFilterErrors({});
 
-    if (!forceRefresh) {
-      const cached = getCached<ListAsistenciasResponse>('listAsistencias', params);
-      if (cached !== undefined) {
-        setData(cached);
-        setLoading(false);
-        setError(null);
-        return;
+      if (!forceRefresh) {
+        const cached = getCached<ListAsistenciasResponse>(
+          'listAsistencias',
+          params
+        );
+        if (cached !== undefined) {
+          setData(cached);
+          setLoading(false);
+          setError(null);
+          return;
+        }
       }
-    }
 
-    if (forceRefresh) {
-      invalidateCachePrefixes([
-        'listAsistencias',
-        'getPlanilla',
-        'listActividades',
-        'getActividad',
-        'getAsistenciasSocio',
-      ]);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<ListAsistenciasResponse>('listAsistencias', params, {
-        forceRefresh,
-      });
-      setData(res);
-    } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
-        setError(err.message);
+      if (invalidateOwn) {
+        invalidateCachePrefixes([
+          'listAsistencias',
+          'getPlanilla',
+          'listActividades',
+          'getActividad',
+          'getAsistenciasSocio',
+        ]);
+      }
+      if (forceRefresh) {
+        setRefreshing(true);
       } else {
-        setError('No se pudieron cargar las asistencias.');
+        setLoading(true);
       }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [rama, unidad, activos, desde, hasta]);
+      setError(null);
+      try {
+        const res = await call<ListAsistenciasResponse>(
+          'listAsistencias',
+          params,
+          { forceRefresh }
+        );
+        setData(res);
+      } catch (err) {
+        if (err instanceof ApiError) {
+          if (err.code === 'VALIDATION' && err.fields) setFilterErrors(err.fields);
+          setError(err.message);
+        } else {
+          setError('No se pudieron cargar las asistencias.');
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [rama, unidad, activos, desde, hasta]
+  );
 
   useEffect(() => {
     void fetchAsistencias();
   }, [fetchAsistencias]);
+
+  useCacheInvalidation(['listAsistencias'], () => {
+    void fetchAsistencias(true, false);
+  });
 
   const resolveInitialModalUnit = useCallback(
     (targetRama: string): string => {
@@ -434,7 +449,6 @@ export const AsistenciasPage: React.FC = () => {
       await call<{ idActividad: string }>('saveAsistencia', payload);
       setModalOpen(false);
       setSuccessMessage(t('asistencias.exito.guardada'));
-      await fetchAsistencias(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -532,7 +546,7 @@ export const AsistenciasPage: React.FC = () => {
           <button
             type="button"
             disabled={loading || refreshing}
-            onClick={() => void fetchAsistencias(true)}
+            onClick={() => void fetchAsistencias(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw
@@ -700,7 +714,7 @@ export const AsistenciasPage: React.FC = () => {
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchAsistencias(true)}
+        onRetry={() => void fetchAsistencias(true, true)}
         searchPlaceholder={t('asistencias.buscar')}
         emptyTitle={t('asistencias.vacio.titulo')}
         emptyDescription={t('asistencias.vacio.desc')}

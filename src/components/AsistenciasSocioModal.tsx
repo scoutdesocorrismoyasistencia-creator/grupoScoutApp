@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
   type AsistenciaSocioActividadItem,
@@ -41,6 +42,8 @@ const AsistenciasSocioModalBody: React.FC<{
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
+  const forceNextRef = useRef(false);
+  const invalidateOwnRef = useRef(false);
 
   const [data, setData] = useState<AsistenciasSocioResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,15 +52,38 @@ const AsistenciasSocioModalBody: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    setPeriodoError(null);
+    const forceRefresh = forceNextRef.current;
+    forceNextRef.current = false;
+    const invalidateOwn = invalidateOwnRef.current;
+    invalidateOwnRef.current = false;
 
     const params: Record<string, unknown> = { idSocio, rama };
     if (desde) params.desde = desde;
     if (hasta) params.hasta = hasta;
 
-    call<AsistenciasSocioResponse>('getAsistenciasSocio', params)
+    if (!forceRefresh) {
+      const cached = getCached<AsistenciasSocioResponse>(
+        'getAsistenciasSocio',
+        params
+      );
+      if (cached !== undefined) {
+        setData(cached);
+        setLoading(false);
+        setError(null);
+        setPeriodoError(null);
+        return;
+      }
+    } else if (invalidateOwn) {
+      invalidateCachePrefixes(['getAsistenciasSocio']);
+    }
+
+    setLoading(true);
+    setError(null);
+    setPeriodoError(null);
+
+    call<AsistenciasSocioResponse>('getAsistenciasSocio', params, {
+      forceRefresh,
+    })
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -81,6 +107,12 @@ const AsistenciasSocioModalBody: React.FC<{
       cancelled = true;
     };
   }, [idSocio, rama, desde, hasta, reloadTick]);
+
+  useCacheInvalidation(['getAsistenciasSocio'], () => {
+    forceNextRef.current = true;
+    invalidateOwnRef.current = false;
+    setReloadTick((n) => n + 1);
+  });
 
   const sortedItems = useMemo(() => {
     const raw = data?.items ?? [];
@@ -221,7 +253,11 @@ const AsistenciasSocioModalBody: React.FC<{
       {error ? (
         <ErrorBanner
           message={error}
-          onRetry={() => setReloadTick((n) => n + 1)}
+          onRetry={() => {
+            forceNextRef.current = true;
+            invalidateOwnRef.current = true;
+            setReloadTick((n) => n + 1);
+          }}
         />
       ) : (
         <>

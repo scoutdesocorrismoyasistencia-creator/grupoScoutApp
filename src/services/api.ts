@@ -6,6 +6,13 @@ export interface CallOptions {
   forceRefresh?: boolean;
 }
 
+export interface CacheInvalidationEvent {
+  clearAll: boolean;
+  prefixes: readonly string[];
+}
+
+export type CacheInvalidationListener = (event: CacheInvalidationEvent) => void;
+
 const CACHEABLE_ACTIONS = new Set<string>([
   'getInicio',
   'listSocios',
@@ -92,12 +99,29 @@ const inFlightRequests = new Map<string, Promise<unknown>>();
 const actionEpochs = new Map<string, number>();
 let globalClearEpoch = 0;
 
+const invalidationListeners = new Set<CacheInvalidationListener>();
+
 function activeCache(): Map<string, unknown> {
   return boundCacheMap ?? fallbackCache;
 }
 
 export function bindCacheMap(map: Map<string, unknown> | null) {
   boundCacheMap = map;
+}
+
+export function subscribeCacheInvalidation(
+  listener: CacheInvalidationListener
+): () => void {
+  invalidationListeners.add(listener);
+  return () => {
+    invalidationListeners.delete(listener);
+  };
+}
+
+function emitCacheInvalidation(event: CacheInvalidationEvent): void {
+  for (const listener of Array.from(invalidationListeners)) {
+    listener(event);
+  }
 }
 
 export function buildCacheKey(
@@ -264,8 +288,10 @@ export async function call<T = unknown>(
       return cache.get(key) as T;
     }
 
-    if (!forceRefresh && inFlightRequests.has(key)) {
-      return (await inFlightRequests.get(key)) as T;
+    if (inFlightRequests.has(key)) {
+      if (!forceRefresh) {
+        return (await inFlightRequests.get(key)) as T;
+      }
     }
 
     const startGlobalEpoch = globalClearEpoch;
@@ -295,8 +321,11 @@ export async function call<T = unknown>(
 
   if (FULL_CLEAR_ACTIONS.has(action)) {
     clearApiCache();
+    emitCacheInvalidation({ clearAll: true, prefixes: [] });
   } else if (Object.prototype.hasOwnProperty.call(INVALIDATION_MAP, action)) {
-    invalidateCachePrefixes(INVALIDATION_MAP[action]);
+    const prefixes = INVALIDATION_MAP[action];
+    invalidateCachePrefixes(prefixes);
+    emitCacheInvalidation({ clearAll: false, prefixes });
   }
 
   return res;

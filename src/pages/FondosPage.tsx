@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -110,65 +111,75 @@ export const FondosPage: React.FC = () => {
     return base;
   }, [lists?.categoriasFondos, categoria]);
 
-  const fetchFondos = useCallback(async (forceRefresh = false) => {
-    const params = {
-      rama: ramaFilter,
-      incluirAnulados,
-    };
+  const fetchFondos = useCallback(
+    async (forceRefresh = false, invalidateOwn = false) => {
+      const params = {
+        rama: ramaFilter,
+        incluirAnulados,
+      };
 
-    if (!forceRefresh) {
-      const cached = getCached<ListFondosResponse>('listFondos', params);
-      if (cached !== undefined) {
+      if (!forceRefresh) {
+        const cached = getCached<ListFondosResponse>('listFondos', params);
+        if (cached !== undefined) {
+          if (!yearInitializedRef.current) {
+            yearInitializedRef.current = true;
+            const currentYear = String(new Date().getFullYear());
+            const hasCurrentYear = cached.movimientos.some(
+              (m) => (m.fecha || '').slice(0, 4) === currentYear
+            );
+            setAnioFilter(hasCurrentYear ? currentYear : '');
+          }
+          setData(cached);
+          setLoading(false);
+          setError(null);
+          return;
+        }
+      }
+
+      if (invalidateOwn) {
+        invalidateCachePrefixes(['listFondos']);
+      }
+
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<ListFondosResponse>('listFondos', params, {
+          forceRefresh,
+        });
         if (!yearInitializedRef.current) {
           yearInitializedRef.current = true;
           const currentYear = String(new Date().getFullYear());
-          const hasCurrentYear = cached.movimientos.some(
+          const hasCurrentYear = res.movimientos.some(
             (m) => (m.fecha || '').slice(0, 4) === currentYear
           );
           setAnioFilter(hasCurrentYear ? currentYear : '');
         }
-        setData(cached);
-        setLoading(false);
-        setError(null);
-        return;
-      }
-    }
-
-    if (forceRefresh) {
-      invalidateCachePrefixes(['listFondos']);
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const res = await call<ListFondosResponse>('listFondos', params, {
-        forceRefresh,
-      });
-      if (!yearInitializedRef.current) {
-        yearInitializedRef.current = true;
-        const currentYear = String(new Date().getFullYear());
-        const hasCurrentYear = res.movimientos.some(
-          (m) => (m.fecha || '').slice(0, 4) === currentYear
+        setData(res);
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudo cargar el listado de fondos.'
         );
-        setAnioFilter(hasCurrentYear ? currentYear : '');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-      setData(res);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudo cargar el listado de fondos.'
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [ramaFilter, incluirAnulados]);
+    },
+    [ramaFilter, incluirAnulados]
+  );
 
   useEffect(() => {
     void fetchFondos();
   }, [fetchFondos]);
+
+  useCacheInvalidation(['listFondos'], () => {
+    void fetchFondos(true, false);
+  });
 
   const yearFilterOptions = useMemo(() => {
     const set = new Set<string>();
@@ -285,7 +296,6 @@ export const FondosPage: React.FC = () => {
           ? 'Movimiento actualizado correctamente.'
           : 'Movimiento registrado correctamente.'
       );
-      await fetchFondos(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -306,7 +316,6 @@ export const FondosPage: React.FC = () => {
       await call('anularMovimientoFondo', { id: anularTarget.id });
       setAnularTarget(null);
       setSuccessMessage('Movimiento anulado correctamente.');
-      await fetchFondos(true);
     } catch (err) {
       setAnularError(
         err instanceof ApiError
@@ -479,7 +488,7 @@ export const FondosPage: React.FC = () => {
           <button
             type="button"
             disabled={loading || refreshing}
-            onClick={() => void fetchFondos(true)}
+            onClick={() => void fetchFondos(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw
@@ -515,7 +524,7 @@ export const FondosPage: React.FC = () => {
         actions={rowActions}
         loading={loading}
         error={error}
-        onRetry={() => void fetchFondos(true)}
+        onRetry={() => void fetchFondos(true, true)}
         searchPlaceholder="Buscar por descripción, categoría, fecha o monto..."
         emptyTitle="Sin movimientos registrados"
         emptyDescription="No hay movimientos de fondos para los filtros seleccionados."
