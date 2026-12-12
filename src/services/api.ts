@@ -2,8 +2,164 @@ import { BACKEND_URL, REAL_ACTIONS } from '../config/constants';
 import { ApiError, type ApiErrorPayload } from '../types';
 import { mockCall } from './mockDb';
 
+export interface CallOptions {
+  forceRefresh?: boolean;
+}
+
+const CACHEABLE_ACTIONS = new Set<string>([
+  'getInicio',
+  'listSocios',
+  'getSocio',
+  'listFamilias',
+  'listDatosRama',
+  'getDatosRama',
+  'listEspecialidades',
+  'listAsistencias',
+  'getPlanilla',
+  'listActividades',
+  'getActividad',
+  'getAsistenciasSocio',
+  'listCuotasAnual',
+  'listFondos',
+  'getFinanzasConfig',
+  'listUsuarios',
+  'getHistorico',
+]);
+
+const FINANZAS_INVALIDATION_PREFIXES: readonly string[] = [
+  'listCuotasAnual',
+  'listFondos',
+  'getFinanzasConfig',
+];
+
+const INVALIDATION_MAP: Record<string, readonly string[]> = {
+  saveSocio: [
+    'getInicio',
+    'listSocios',
+    'getSocio',
+    'listFamilias',
+    'listDatosRama',
+    'getDatosRama',
+    'listEspecialidades',
+    'listAsistencias',
+    'getPlanilla',
+    'listCuotasAnual',
+    'getHistorico',
+  ],
+  saveEspecialidad: [
+    'listDatosRama',
+    'getDatosRama',
+    'listEspecialidades',
+    'getInicio',
+    'getHistorico',
+  ],
+  saveDatosRama: [
+    'listDatosRama',
+    'getDatosRama',
+    'getInicio',
+    'getHistorico',
+  ],
+  saveAsistencia: [
+    'listAsistencias',
+    'getPlanilla',
+    'listActividades',
+    'getActividad',
+    'getAsistenciasSocio',
+    'listDatosRama',
+    'getHistorico',
+  ],
+  registrarCobroCuota: FINANZAS_INVALIDATION_PREFIXES,
+  anularCobroCuota: FINANZAS_INVALIDATION_PREFIXES,
+  saveEstadoAnualSocio: FINANZAS_INVALIDATION_PREFIXES,
+  saveValoresVigentes: FINANZAS_INVALIDATION_PREFIXES,
+  saveMovimientoFondo: FINANZAS_INVALIDATION_PREFIXES,
+  anularMovimientoFondo: FINANZAS_INVALIDATION_PREFIXES,
+  saveUsuario: ['listUsuarios'],
+  deleteUsuario: ['listUsuarios'],
+};
+
+const FULL_CLEAR_ACTIONS = new Set<string>([
+  'saveConfigTextos',
+  'saveConfigCampo',
+]);
+
 let inMemoryIdToken: string | null = null;
 let noAuthHandler: (() => void) | null = null;
+
+const fallbackCache = new Map<string, unknown>();
+let boundCacheMap: Map<string, unknown> | null = null;
+const inFlightRequests = new Map<string, Promise<unknown>>();
+const actionEpochs = new Map<string, number>();
+let globalClearEpoch = 0;
+
+function activeCache(): Map<string, unknown> {
+  return boundCacheMap ?? fallbackCache;
+}
+
+export function bindCacheMap(map: Map<string, unknown> | null) {
+  boundCacheMap = map;
+}
+
+export function buildCacheKey(
+  action: string,
+  params: Record<string, unknown> = {}
+): string {
+  return action + JSON.stringify(params);
+}
+
+function keyMatchesPrefix(key: string, prefix: string): boolean {
+  return (
+    key === prefix ||
+    key.startsWith(`${prefix}{`) ||
+    key.startsWith(`${prefix}[`)
+  );
+}
+
+export function getCached<T = unknown>(
+  action: string,
+  params: Record<string, unknown> = {}
+): T | undefined {
+  if (!CACHEABLE_ACTIONS.has(action)) return undefined;
+  const key = buildCacheKey(action, params);
+  const cache = activeCache();
+  if (!cache.has(key)) return undefined;
+  return cache.get(key) as T;
+}
+
+export function setCached(
+  action: string,
+  params: Record<string, unknown>,
+  value: unknown
+): void {
+  if (!CACHEABLE_ACTIONS.has(action)) return;
+  const key = buildCacheKey(action, params);
+  activeCache().set(key, value);
+}
+
+export function invalidateCachePrefixes(prefixes: readonly string[]): void {
+  const cache = activeCache();
+  for (const prefix of prefixes) {
+    actionEpochs.set(prefix, (actionEpochs.get(prefix) ?? 0) + 1);
+  }
+  for (const key of Array.from(cache.keys())) {
+    if (prefixes.some((prefix) => keyMatchesPrefix(key, prefix))) {
+      cache.delete(key);
+    }
+  }
+  for (const key of Array.from(inFlightRequests.keys())) {
+    if (prefixes.some((prefix) => keyMatchesPrefix(key, prefix))) {
+      inFlightRequests.delete(key);
+    }
+  }
+}
+
+export function clearApiCache(): void {
+  globalClearEpoch += 1;
+  actionEpochs.clear();
+  activeCache().clear();
+  fallbackCache.clear();
+  inFlightRequests.clear();
+}
 
 export function setAuthToken(token: string | null) {
   inMemoryIdToken = token;
@@ -73,9 +229,9 @@ async function executeRealCall<T>(
   return parsed.data as T;
 }
 
-export async function call<T = unknown>(
+async function runRequest<T>(
   action: string,
-  params: Record<string, unknown> = {}
+  params: Record<string, unknown>
 ): Promise<T> {
   if (!REAL_ACTIONS.includes(action)) {
     return (await mockCall(action, params)) as T;
@@ -85,8 +241,63 @@ export async function call<T = unknown>(
     return await executeRealCall<T>(action, params, inMemoryIdToken);
   } catch (err) {
     if (err instanceof ApiError && err.code === 'NO_AUTH') {
+      clearApiCache();
       noAuthHandler?.();
     }
     throw err;
   }
+}
+
+export async function call<T = unknown>(
+  action: string,
+  params: Record<string, unknown> = {},
+  options?: CallOptions
+): Promise<T> {
+  const isCacheable = CACHEABLE_ACTIONS.has(action);
+  const forceRefresh = Boolean(options?.forceRefresh);
+
+  if (isCacheable) {
+    const key = buildCacheKey(action, params);
+    const cache = activeCache();
+
+    if (!forceRefresh && cache.has(key)) {
+      return cache.get(key) as T;
+    }
+
+    if (!forceRefresh && inFlightRequests.has(key)) {
+      return (await inFlightRequests.get(key)) as T;
+    }
+
+    const startGlobalEpoch = globalClearEpoch;
+    const startActionEpoch = actionEpochs.get(action) ?? 0;
+
+    const promise = runRequest<T>(action, params)
+      .then((res) => {
+        if (
+          startGlobalEpoch === globalClearEpoch &&
+          startActionEpoch === (actionEpochs.get(action) ?? 0)
+        ) {
+          cache.set(key, res);
+        }
+        return res;
+      })
+      .finally(() => {
+        if (inFlightRequests.get(key) === promise) {
+          inFlightRequests.delete(key);
+        }
+      });
+
+    inFlightRequests.set(key, promise);
+    return await promise;
+  }
+
+  const res = await runRequest<T>(action, params);
+
+  if (FULL_CLEAR_ACTIONS.has(action)) {
+    clearApiCache();
+  } else if (Object.prototype.hasOwnProperty.call(INVALIDATION_MAP, action)) {
+    invalidateCachePrefixes(INVALIDATION_MAP[action]);
+  }
+
+  return res;
 }

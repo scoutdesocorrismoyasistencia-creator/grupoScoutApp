@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { call } from '../../services/api';
+import { call, getCached, invalidateCachePrefixes } from '../../services/api';
 import {
   ApiError,
   type HistoricoColumn,
@@ -50,6 +50,7 @@ const HistoricoModalBody: React.FC<{
   const [hasta, setHasta] = useState('');
   const [idSocio, setIdSocio] = useState(initialIdSocio);
   const [reloadTick, setReloadTick] = useState(0);
+  const forceNextRef = useRef(false);
 
   const [data, setData] = useState<HistoricoResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -57,8 +58,8 @@ const HistoricoModalBody: React.FC<{
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    const forceRefresh = forceNextRef.current;
+    forceNextRef.current = false;
 
     const filtros: Record<string, string> = {};
     if (rama) filtros.rama = rama;
@@ -67,7 +68,24 @@ const HistoricoModalBody: React.FC<{
     if (desde) filtros.desde = desde;
     if (hasta) filtros.hasta = hasta;
 
-    call<HistoricoResponse>('getHistorico', { modulo, filtros })
+    const params = { modulo, filtros };
+
+    if (!forceRefresh) {
+      const cached = getCached<HistoricoResponse>('getHistorico', params);
+      if (cached !== undefined) {
+        setData(cached);
+        setLoading(false);
+        setError(null);
+        return;
+      }
+    } else {
+      invalidateCachePrefixes(['getHistorico']);
+    }
+
+    setLoading(true);
+    setError(null);
+
+    call<HistoricoResponse>('getHistorico', params, { forceRefresh })
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -92,6 +110,7 @@ const HistoricoModalBody: React.FC<{
   }, [modulo, rama, unidad, idSocio, desde, hasta, reloadTick]);
 
   const handleRefresh = () => {
+    forceNextRef.current = true;
     setReloadTick((n) => n + 1);
   };
 

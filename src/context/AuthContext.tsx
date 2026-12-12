@@ -8,9 +8,12 @@ import React, {
   useState,
 } from 'react';
 import {
+  bindCacheMap,
   call,
+  clearApiCache,
   registerNoAuthHandler,
   setAuthToken,
+  setCached,
 } from '../services/api';
 import { syncMockContext } from '../services/mockDb';
 import {
@@ -148,6 +151,9 @@ function normalizeSession(raw: Session): Session {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const cacheMapRef = useRef<Map<string, unknown>>(new Map());
+  bindCacheMap(cacheMapRef.current);
+
   const bootstrapInicioRef = useRef<InicioData | null>(null);
 
   const [session, setSession] = useState<Session | null>(null);
@@ -160,6 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
 
   const clearSessionState = useCallback((errorMessage: string | null = null) => {
+    clearApiCache();
     bootstrapInicioRef.current = null;
     setAuthToken(null);
     syncMockContext(null, null);
@@ -180,7 +187,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cfg = boot.config ?? { textos: {}, campos: [] };
       const lst = boot.lists ?? null;
       syncMockContext(sess, lst);
-      bootstrapInicioRef.current = boot.inicio ?? null;
+      if (boot.inicio) {
+        setCached('getInicio', {}, boot.inicio);
+        bootstrapInicioRef.current = boot.inicio;
+      } else {
+        bootstrapInicioRef.current = null;
+      }
       setConfigTextos(cfg?.textos ?? {});
       setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
       setDraftEdits({});
@@ -203,12 +215,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (idToken: string) => {
       setLoading(true);
       setAuthError(null);
+      clearApiCache();
       bootstrapInicioRef.current = null;
       setAuthToken(idToken);
       try {
         await loadPostAuth();
       } catch (err) {
         const emailFromToken = decodeJwtEmail(idToken);
+        clearApiCache();
         bootstrapInicioRef.current = null;
         setAuthToken(null);
         syncMockContext(null, null);

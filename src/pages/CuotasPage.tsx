@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
   type CuotaAnualSocioItem,
@@ -94,8 +94,17 @@ export const CuotasPage: React.FC = () => {
   >('todos');
   const [searchFilter, setSearchFilter] = useState('');
 
-  const [data, setData] = useState<ListCuotasAnualResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const initialCached = getCached<ListCuotasAnualResponse>('listCuotasAnual', {
+    anio: currentYear,
+    incluirAnulados: false,
+  });
+
+  const [data, setData] = useState<ListCuotasAnualResponse | null>(
+    () => initialCached ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => initialCached === undefined
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -159,20 +168,35 @@ export const CuotasPage: React.FC = () => {
     return base;
   }, [lists?.becas]);
 
-  const fetchCuotas = useCallback(async (isRefresh = false) => {
+  const fetchCuotas = useCallback(async (forceRefresh = false) => {
     const params = {
       anio,
       incluirAnulados,
     };
 
-    if (isRefresh) {
+    if (!forceRefresh) {
+      const cached = getCached<ListCuotasAnualResponse>('listCuotasAnual', params);
+      if (cached !== undefined) {
+        setData(cached);
+        setLoading(false);
+        setError(null);
+        return;
+      }
+    }
+
+    if (forceRefresh) {
+      invalidateCachePrefixes(['listCuotasAnual', 'getFinanzasConfig']);
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListCuotasAnualResponse>('listCuotasAnual', params);
+      const res = await call<ListCuotasAnualResponse>(
+        'listCuotasAnual',
+        params,
+        { forceRefresh }
+      );
       setData(res);
     } catch (err) {
       setError(

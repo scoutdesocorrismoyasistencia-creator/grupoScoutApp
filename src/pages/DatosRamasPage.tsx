@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
   type DatosRamaDetailResponse,
@@ -93,16 +93,44 @@ export const DatosRamasPage: React.FC = () => {
   const [refreshing, setRefreshing] = useState(false);
 
   // Datos Unidad state
-  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(null);
+  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(
+    () =>
+      getCached<ListDatosRamaResponse>('listDatosRama', {
+        rama: initialRama,
+        unidad: initialUnidad,
+        activo: true,
+      }) ?? null
+  );
   const [unidadLoading, setUnidadLoading] = useState<boolean>(
-    () => initialTab === 'datosUnidad' && canDatosUnidad
+    () =>
+      initialTab === 'datosUnidad' &&
+      canDatosUnidad &&
+      getCached<ListDatosRamaResponse>('listDatosRama', {
+        rama: initialRama,
+        unidad: initialUnidad,
+        activo: true,
+      }) === undefined
   );
   const [unidadError, setUnidadError] = useState<string | null>(null);
 
   // Especialidades state
-  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(null);
+  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(
+    () =>
+      getCached<ListEspecialidadesResponse>('listEspecialidades', {
+        rama: initialRama,
+        unidad: initialUnidad,
+        activo: true,
+      }) ?? null
+  );
   const [espLoading, setEspLoading] = useState<boolean>(
-    () => initialTab === 'especialidades' && canEspecialidades
+    () =>
+      initialTab === 'especialidades' &&
+      canEspecialidades &&
+      getCached<ListEspecialidadesResponse>('listEspecialidades', {
+        rama: initialRama,
+        unidad: initialUnidad,
+        activo: true,
+      }) === undefined
   );
   const [espError, setEspError] = useState<string | null>(null);
 
@@ -164,7 +192,7 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchTabData = useCallback(async (isRefresh = false) => {
+  const fetchTabData = useCallback(async (forceRefresh = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -176,14 +204,26 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
 
     if (activeTab === 'datosUnidad' && canDatosUnidad) {
-      if (isRefresh) {
+      if (!forceRefresh) {
+        const cached = getCached<ListDatosRamaResponse>('listDatosRama', params);
+        if (cached !== undefined) {
+          setUnidadData(cached);
+          setUnidadLoading(false);
+          setUnidadError(null);
+          return;
+        }
+      }
+      if (forceRefresh) {
+        invalidateCachePrefixes(['listDatosRama', 'getDatosRama']);
         setRefreshing(true);
       } else {
         setUnidadLoading(true);
       }
       setUnidadError(null);
       try {
-        const res = await call<ListDatosRamaResponse>('listDatosRama', params);
+        const res = await call<ListDatosRamaResponse>('listDatosRama', params, {
+          forceRefresh,
+        });
         setUnidadData(res);
       } catch (err) {
         if (err instanceof ApiError) {
@@ -197,7 +237,20 @@ export const DatosRamasPage: React.FC = () => {
         setRefreshing(false);
       }
     } else if (activeTab === 'especialidades' && canEspecialidades) {
-      if (isRefresh) {
+      if (!forceRefresh) {
+        const cached = getCached<ListEspecialidadesResponse>(
+          'listEspecialidades',
+          params
+        );
+        if (cached !== undefined) {
+          setEspData(cached);
+          setEspLoading(false);
+          setEspError(null);
+          return;
+        }
+      }
+      if (forceRefresh) {
+        invalidateCachePrefixes(['listEspecialidades']);
         setRefreshing(true);
       } else {
         setEspLoading(true);
@@ -206,7 +259,8 @@ export const DatosRamasPage: React.FC = () => {
       try {
         const res = await call<ListEspecialidadesResponse>(
           'listEspecialidades',
-          params
+          params,
+          { forceRefresh }
         );
         setEspData(res);
       } catch (err) {

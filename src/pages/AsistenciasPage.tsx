@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call } from '../services/api';
+import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
   type ActividadDetailResponse,
@@ -64,8 +64,22 @@ export const AsistenciasPage: React.FC = () => {
   const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const [data, setData] = useState<ListAsistenciasResponse | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [data, setData] = useState<ListAsistenciasResponse | null>(
+    () =>
+      getCached<ListAsistenciasResponse>('listAsistencias', {
+        rama: initialRama,
+        unidad: initialUnidad,
+        activo: true,
+      }) ?? null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () =>
+      getCached<ListAsistenciasResponse>('listAsistencias', {
+        rama: initialRama,
+        unidad: initialUnidad,
+        activo: true,
+      }) === undefined
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -110,7 +124,7 @@ export const AsistenciasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchAsistencias = useCallback(async (isRefresh = false) => {
+  const fetchAsistencias = useCallback(async (forceRefresh = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -121,14 +135,33 @@ export const AsistenciasPage: React.FC = () => {
 
     setFilterErrors({});
 
-    if (isRefresh) {
+    if (!forceRefresh) {
+      const cached = getCached<ListAsistenciasResponse>('listAsistencias', params);
+      if (cached !== undefined) {
+        setData(cached);
+        setLoading(false);
+        setError(null);
+        return;
+      }
+    }
+
+    if (forceRefresh) {
+      invalidateCachePrefixes([
+        'listAsistencias',
+        'getPlanilla',
+        'listActividades',
+        'getActividad',
+        'getAsistenciasSocio',
+      ]);
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListAsistenciasResponse>('listAsistencias', params);
+      const res = await call<ListAsistenciasResponse>('listAsistencias', params, {
+        forceRefresh,
+      });
       setData(res);
     } catch (err) {
       if (err instanceof ApiError) {
