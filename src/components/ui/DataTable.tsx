@@ -49,6 +49,8 @@ interface DataTableProps<T> {
   toolbarExtra?: React.ReactNode;
   renderBeforeControls?: (filteredRows: T[]) => React.ReactNode;
   renderMobileCard?: (row: T, actionMenu: React.ReactNode) => React.ReactNode;
+  getRowClassName?: (row: T) => string;
+  renderRowActionsFallback?: (row: T) => React.ReactNode;
   initialSort?: { key: string; dir: 'asc' | 'desc' } | null;
 }
 
@@ -68,6 +70,8 @@ export function DataTable<T>({
   toolbarExtra,
   renderBeforeControls,
   renderMobileCard,
+  getRowClassName,
+  renderRowActionsFallback,
   initialSort = null,
 }: DataTableProps<T>) {
   const { t } = useAuth();
@@ -424,7 +428,9 @@ export function DataTable<T>({
                     return (
                       <tr
                         key={rowKey}
-                        className="group hover:bg-[#F7F9F7] transition-colors text-sm text-[#18201B]"
+                        className={`group hover:bg-[#F7F9F7] transition-colors text-sm text-[#18201B] ${
+                          getRowClassName ? getRowClassName(row) : ''
+                        }`}
                       >
                         {columns.map((col) => (
                           <td
@@ -444,7 +450,7 @@ export function DataTable<T>({
                         ))}
                         {hasActionsColumn && (
                           <td className="px-2 py-1.5 text-right relative">
-                            {visibleActions.length > 0 && (
+                            {visibleActions.length > 0 ? (
                               <div className="inline-block relative">
                                 <button
                                   type="button"
@@ -485,6 +491,8 @@ export function DataTable<T>({
                                   </div>
                                 )}
                               </div>
+                            ) : (
+                              renderRowActionsFallback?.(row) ?? null
                             )}
                           </td>
                         )}
