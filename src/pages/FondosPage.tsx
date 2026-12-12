@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type FondoMovimientoItem,
@@ -42,32 +42,15 @@ export const FondosPage: React.FC = () => {
   const [ramaFilter, setRamaFilter] = useState('');
   const [incluirAnulados, setIncluirAnulados] = useState(false);
 
-  const initialCached = getCached<ListFondosResponse>('listFondos', {
-    rama: '',
-    incluirAnulados: false,
-  });
-  const currentYearStr = String(new Date().getFullYear());
-  const initialAnio = initialCached
-    ? initialCached.movimientos.some(
-        (m) => (m.fecha || '').slice(0, 4) === currentYearStr
-      )
-      ? currentYearStr
-      : ''
-    : '';
-
   // Client-side top filters
-  const [anioFilter, setAnioFilter] = useState(initialAnio);
+  const [anioFilter, setAnioFilter] = useState('');
   const [mesFilter, setMesFilter] = useState('');
   const [tipoFilter, setTipoFilter] = useState('');
   const [categoriaFilter, setCategoriaFilter] = useState('');
-  const yearInitializedRef = useRef(Boolean(initialCached));
+  const yearInitializedRef = useRef(false);
 
-  const [data, setData] = useState<ListFondosResponse | null>(
-    () => initialCached ?? null
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => initialCached === undefined
-  );
+  const [data, setData] = useState<ListFondosResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -110,40 +93,20 @@ export const FondosPage: React.FC = () => {
     return base;
   }, [lists?.categoriasFondos, categoria]);
 
-  const fetchFondos = useCallback(async (forzarRed = false) => {
+  const fetchFondos = useCallback(async (isRefresh = false) => {
     const params = {
       rama: ramaFilter,
       incluirAnulados,
     };
-    const cached = !forzarRed
-      ? getCached<ListFondosResponse>('listFondos', params)
-      : undefined;
-    if (cached !== undefined) {
-      if (!yearInitializedRef.current) {
-        yearInitializedRef.current = true;
-        const currentYear = String(new Date().getFullYear());
-        const hasCurrentYear = cached.movimientos.some(
-          (m) => (m.fecha || '').slice(0, 4) === currentYear
-        );
-        setAnioFilter(hasCurrentYear ? currentYear : '');
-      }
-      setData(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
 
-    if (forzarRed) {
-      clearApiCache();
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListFondosResponse>('listFondos', params, {
-        forzarRed,
-      });
+      const res = await call<ListFondosResponse>('listFondos', params);
       if (!yearInitializedRef.current) {
         yearInitializedRef.current = true;
         const currentYear = String(new Date().getFullYear());

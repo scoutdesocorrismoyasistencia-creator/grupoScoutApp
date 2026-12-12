@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type SiNo,
@@ -37,12 +37,8 @@ function formatSocioOptionLabel(s: SocioParaSelect): string {
 
 export const UsuariosPage: React.FC = () => {
   const { session, lists, refreshSession, t } = useAuth();
-  const [users, setUsers] = useState<UsuarioItem[]>(
-    () => getCached<UsuarioItem[]>('listUsuarios', {}) ?? []
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => getCached<UsuarioItem[]>('listUsuarios', {}) === undefined
-  );
+  const [users, setUsers] = useState<UsuarioItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -89,24 +85,15 @@ export const UsuariosPage: React.FC = () => {
     [isCurrentAdminSistema]
   );
 
-  const fetchUsers = useCallback(async (forzarRed = false) => {
-    const cached = !forzarRed ? getCached<UsuarioItem[]>('listUsuarios', {}) : undefined;
-    if (cached !== undefined) {
-      setUsers(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (forzarRed) {
-      clearApiCache();
+  const fetchUsers = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<UsuarioItem[]>('listUsuarios', {}, { forzarRed });
+      const res = await call<UsuarioItem[]>('listUsuarios', {});
       setUsers(res);
     } catch (err) {
       setError(

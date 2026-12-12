@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type ListSociosResponse,
@@ -25,38 +25,23 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   onConsumeInitialSocio,
 }) => {
   const { session, lists, configCampos, t } = useAuth();
-  const [data, setData] = useState<ListSociosResponse | null>(
-    () => getCached<ListSociosResponse>('listSocios', {}) ?? null
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => getCached<ListSociosResponse>('listSocios', {}) === undefined
-  );
+  const [data, setData] = useState<ListSociosResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [historicoOpen, setHistoricoOpen] = useState(false);
   const [historicoSocioId, setHistoricoSocioId] = useState<string>('');
   const [historicoFromMenu, setHistoricoFromMenu] = useState(false);
 
-  const fetchSocios = useCallback(async (forzarRed = false) => {
-    const cached = !forzarRed
-      ? getCached<ListSociosResponse>('listSocios', {})
-      : undefined;
-    if (cached !== undefined) {
-      setData(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (forzarRed) {
-      clearApiCache();
+  const fetchSocios = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListSociosResponse>('listSocios', {}, { forzarRed });
+      const res = await call<ListSociosResponse>('listSocios', {});
       setData(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo cargar la lista de socios.');

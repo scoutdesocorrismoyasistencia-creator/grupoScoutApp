@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type CuotaAnualSocioItem,
@@ -94,17 +94,8 @@ export const CuotasPage: React.FC = () => {
   >('todos');
   const [searchFilter, setSearchFilter] = useState('');
 
-  const initialCached = getCached<ListCuotasAnualResponse>('listCuotasAnual', {
-    anio: currentYear,
-    incluirAnulados: false,
-  });
-
-  const [data, setData] = useState<ListCuotasAnualResponse | null>(
-    () => initialCached ?? null
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => initialCached === undefined
-  );
+  const [data, setData] = useState<ListCuotasAnualResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -168,34 +159,20 @@ export const CuotasPage: React.FC = () => {
     return base;
   }, [lists?.becas]);
 
-  const fetchCuotas = useCallback(async (forzarRed = false) => {
+  const fetchCuotas = useCallback(async (isRefresh = false) => {
     const params = {
       anio,
       incluirAnulados,
     };
-    const cached = !forzarRed
-      ? getCached<ListCuotasAnualResponse>('listCuotasAnual', params)
-      : undefined;
-    if (cached !== undefined) {
-      setData(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
 
-    if (forzarRed) {
-      clearApiCache();
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListCuotasAnualResponse>(
-        'listCuotasAnual',
-        params,
-        { forzarRed }
-      );
+      const res = await call<ListCuotasAnualResponse>('listCuotasAnual', params);
       setData(res);
     } catch (err) {
       setError(

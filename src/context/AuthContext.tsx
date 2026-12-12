@@ -8,12 +8,9 @@ import React, {
   useState,
 } from 'react';
 import {
-  bindCacheMap,
   call,
-  clearApiCache,
   registerNoAuthHandler,
   setAuthToken,
-  setCached,
 } from '../services/api';
 import { syncMockContext } from '../services/mockDb';
 import {
@@ -21,6 +18,7 @@ import {
   type BootstrapResponse,
   type ConfigCampo,
   type ConfigResponse,
+  type InicioData,
   type ListsData,
   type Session,
 } from '../types';
@@ -43,6 +41,7 @@ interface AuthContextValue {
   logout: () => void;
   refreshSession: () => Promise<void>;
   refreshConfig: () => Promise<void>;
+  consumeBootstrapInicio: () => InicioData | null;
   setPreviewActive: (active: boolean) => void;
   updateDraftText: (clave: string, value: string) => void;
   restoreDraftText: (clave: string) => void;
@@ -149,11 +148,7 @@ function normalizeSession(raw: Session): Session {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const cacheMapRef = useRef<Map<string, unknown> | null>(null);
-  if (!cacheMapRef.current) {
-    cacheMapRef.current = new Map<string, unknown>();
-    bindCacheMap(cacheMapRef.current);
-  }
+  const bootstrapInicioRef = useRef<InicioData | null>(null);
 
   const [session, setSession] = useState<Session | null>(null);
   const [lists, setLists] = useState<ListsData | null>(null);
@@ -165,7 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
 
   const clearSessionState = useCallback((errorMessage: string | null = null) => {
-    clearApiCache();
+    bootstrapInicioRef.current = null;
     setAuthToken(null);
     syncMockContext(null, null);
     setSession(null);
@@ -178,21 +173,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const loadPostAuth = useCallback(async () => {
-    const boot = await call<BootstrapResponse>('getBootstrap', {}, { skipCache: true });
+    const boot = await call<BootstrapResponse>('getBootstrap', {});
     const sess = normalizeSession(boot.session);
 
     if (sess.estado === 'activo') {
       const cfg = boot.config ?? { textos: {}, campos: [] };
       const lst = boot.lists ?? null;
       syncMockContext(sess, lst);
-      setCached('getSession', {}, sess);
-      setCached('getConfig', {}, cfg);
-      if (lst) {
-        setCached('getLists', {}, lst);
-      }
-      if (boot.inicio) {
-        setCached('getInicio', {}, boot.inicio);
-      }
+      bootstrapInicioRef.current = boot.inicio ?? null;
       setConfigTextos(cfg?.textos ?? {});
       setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
       setDraftEdits({});
@@ -200,7 +188,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLists(lst);
       setSession(sess);
     } else {
-      clearApiCache();
+      bootstrapInicioRef.current = null;
       syncMockContext(null, null);
       setConfigTextos({});
       setConfigCampos([]);
@@ -215,13 +203,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (idToken: string) => {
       setLoading(true);
       setAuthError(null);
-      clearApiCache();
+      bootstrapInicioRef.current = null;
       setAuthToken(idToken);
       try {
         await loadPostAuth();
       } catch (err) {
         const emailFromToken = decodeJwtEmail(idToken);
-        clearApiCache();
+        bootstrapInicioRef.current = null;
         setAuthToken(null);
         syncMockContext(null, null);
         setConfigTextos({});
@@ -263,12 +251,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearSessionState]);
 
   const refreshSession = useCallback(async () => {
-    const rawSess = await call<Session>('getSession', {}, { forzarRed: true });
+    const rawSess = await call<Session>('getSession', {});
     const sess = normalizeSession(rawSess);
     if (sess.estado === 'activo') {
       syncMockContext(sess, lists);
     } else {
-      clearApiCache();
+      bootstrapInicioRef.current = null;
       syncMockContext(null, null);
       setConfigTextos({});
       setConfigCampos([]);
@@ -279,9 +267,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [lists]);
 
   const refreshConfig = useCallback(async () => {
-    const cfg = await call<ConfigResponse>('getConfig', {}, { forzarRed: true });
+    const cfg = await call<ConfigResponse>('getConfig', {});
     setConfigTextos(cfg?.textos ?? {});
     setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
+  }, []);
+
+  const consumeBootstrapInicio = useCallback((): InicioData | null => {
+    const val = bootstrapInicioRef.current;
+    bootstrapInicioRef.current = null;
+    return val;
   }, []);
 
   const setPreviewActive = useCallback((active: boolean) => {
@@ -389,6 +383,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         refreshSession,
         refreshConfig,
+        consumeBootstrapInicio,
         setPreviewActive,
         updateDraftText,
         restoreDraftText,

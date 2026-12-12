@@ -114,11 +114,15 @@ interface CampoFormState {
 
 interface ConfigCamposTabProps {
   canEdit: boolean;
+  refreshTrigger?: number;
+  onRefreshingChange?: (refreshing: boolean) => void;
   onConfigMutated?: () => void;
 }
 
 export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   canEdit,
+  refreshTrigger = 0,
+  onRefreshingChange,
   onConfigMutated,
 }) => {
   const { refreshConfig } = useAuth();
@@ -158,39 +162,43 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   // Deactivate confirmation modal
   const [deactivateConfirmOpen, setDeactivateConfirmOpen] = useState(false);
 
-  const fetchConfigCampos = useCallback(async (forzarRed = false) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await call<GetConfigCamposResponse>(
-        'getConfigCampos',
-        {},
-        { forzarRed }
-      );
-      setData({
-        campos: Array.isArray(res?.campos) ? res.campos : [],
-        tablas:
-          Array.isArray(res?.tablas) && res.tablas.length > 0
-            ? res.tablas
-            : DEFAULT_TABLAS,
-        roles: Array.isArray(res?.roles) ? res.roles : [],
-        tipos: Array.isArray(res?.tipos) ? res.tipos : DEFAULT_TIPOS,
-        maximoPorTabla: res?.maximoPorTabla,
-      });
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'No se pudieron cargar los campos adicionales.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchConfigCampos = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) {
+        onRefreshingChange?.(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+      try {
+        const res = await call<GetConfigCamposResponse>('getConfigCampos', {});
+        setData({
+          campos: Array.isArray(res?.campos) ? res.campos : [],
+          tablas:
+            Array.isArray(res?.tablas) && res.tablas.length > 0
+              ? res.tablas
+              : DEFAULT_TABLAS,
+          roles: Array.isArray(res?.roles) ? res.roles : [],
+          tipos: Array.isArray(res?.tipos) ? res.tipos : DEFAULT_TIPOS,
+          maximoPorTabla: res?.maximoPorTabla,
+        });
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudieron cargar los campos adicionales.'
+        );
+      } finally {
+        setLoading(false);
+        onRefreshingChange?.(false);
+      }
+    },
+    [onRefreshingChange]
+  );
 
   useEffect(() => {
-    void fetchConfigCampos();
-  }, [fetchConfigCampos]);
+    void fetchConfigCampos(refreshTrigger > 0);
+  }, [fetchConfigCampos, refreshTrigger]);
 
   const tablas = useMemo(
     () => (data?.tablas && data.tablas.length > 0 ? data.tablas : DEFAULT_TABLAS),
@@ -579,7 +587,9 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
         />
       )}
 
-      {error && <ErrorBanner message={error} onRetry={() => void fetchConfigCampos()} />}
+      {error && (
+        <ErrorBanner message={error} onRetry={() => void fetchConfigCampos(true)} />
+      )}
 
       {loading ? (
         <div className="space-y-4">

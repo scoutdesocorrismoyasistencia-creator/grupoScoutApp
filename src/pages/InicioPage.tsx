@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type AltaRecienteItem,
@@ -22,35 +22,31 @@ interface InicioPageProps {
 export const InicioPage: React.FC<InicioPageProps> = ({
   onNavigateToSocio,
 }) => {
-  const { session, t } = useAuth();
+  const { session, consumeBootstrapInicio, t } = useAuth();
+  const initialBootstrapRef = useRef<InicioData | null | undefined>(undefined);
+  if (initialBootstrapRef.current === undefined) {
+    initialBootstrapRef.current = consumeBootstrapInicio();
+  }
+
   const [data, setData] = useState<InicioData | null>(
-    () => getCached<InicioData>('getInicio', {}) ?? null
+    () => initialBootstrapRef.current ?? null
   );
   const [loading, setLoading] = useState<boolean>(
-    () => getCached<InicioData>('getInicio', {}) === undefined
+    () => initialBootstrapRef.current === null
   );
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'altas' | 'sinCompletar'>('altas');
 
-  const fetchInicio = useCallback(async (forzarRed = false) => {
-    const cached = !forzarRed ? getCached<InicioData>('getInicio', {}) : undefined;
-    if (cached !== undefined) {
-      setData(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (forzarRed) {
-      clearApiCache();
+  const fetchInicio = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<InicioData>('getInicio', {}, { forzarRed });
+      const res = await call<InicioData>('getInicio', {});
       setData(res);
     } catch (err) {
       setError(
@@ -65,6 +61,10 @@ export const InicioPage: React.FC<InicioPageProps> = ({
   }, []);
 
   useEffect(() => {
+    if (initialBootstrapRef.current) {
+      initialBootstrapRef.current = null;
+      return;
+    }
     void fetchInicio();
   }, [fetchInicio]);
 

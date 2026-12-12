@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { call, clearApiCache } from '../../services/api';
+import { call } from '../../services/api';
 import {
   ApiError,
   type HistoricoColumn,
@@ -50,22 +50,13 @@ const HistoricoModalBody: React.FC<{
   const [hasta, setHasta] = useState('');
   const [idSocio, setIdSocio] = useState(initialIdSocio);
   const [reloadTick, setReloadTick] = useState(0);
-  const forceNextRef = useRef(false);
 
   const [data, setData] = useState<HistoricoResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    const forzarRed = forceNextRef.current;
-    forceNextRef.current = false;
-
-    if (forzarRed) {
-      clearApiCache();
-      setRefreshing(true);
-    }
     setLoading(true);
     setError(null);
 
@@ -76,7 +67,7 @@ const HistoricoModalBody: React.FC<{
     if (desde) filtros.desde = desde;
     if (hasta) filtros.hasta = hasta;
 
-    call<HistoricoResponse>('getHistorico', { modulo, filtros }, { forzarRed })
+    call<HistoricoResponse>('getHistorico', { modulo, filtros })
       .then((res) => {
         if (!cancelled) setData(res);
       })
@@ -92,7 +83,6 @@ const HistoricoModalBody: React.FC<{
       .finally(() => {
         if (!cancelled) {
           setLoading(false);
-          setRefreshing(false);
         }
       });
 
@@ -102,8 +92,6 @@ const HistoricoModalBody: React.FC<{
   }, [modulo, rama, unidad, idSocio, desde, hasta, reloadTick]);
 
   const handleRefresh = () => {
-    clearApiCache();
-    forceNextRef.current = true;
     setReloadTick((n) => n + 1);
   };
 
@@ -187,14 +175,14 @@ const HistoricoModalBody: React.FC<{
 
             <button
               type="button"
-              disabled={loading || refreshing}
+              disabled={loading}
               onClick={handleRefresh}
               className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 text-[#55635A] ${loading || refreshing ? 'animate-spin' : ''}`}
+                className={`w-3.5 h-3.5 text-[#55635A] ${loading ? 'animate-spin' : ''}`}
               />
-              <span>{loading || refreshing ? 'Actualizando...' : 'Actualizar'}</span>
+              <span>{loading ? 'Actualizando...' : 'Actualizar'}</span>
             </button>
           </div>
         </div>

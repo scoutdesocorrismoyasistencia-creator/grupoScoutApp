@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Phone, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import { ApiError, type FamiliaItem, type ListFamiliasResponse } from '../types';
 import { resolveOptionName } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
@@ -10,35 +10,20 @@ import { useSocioModals } from '../components/SocioModals';
 
 export const DatosFamiliasPage: React.FC = () => {
   const { lists, t } = useAuth();
-  const [items, setItems] = useState<FamiliaItem[]>(
-    () => getCached<ListFamiliasResponse>('listFamilias', {})?.items ?? []
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => getCached<ListFamiliasResponse>('listFamilias', {}) === undefined
-  );
+  const [items, setItems] = useState<FamiliaItem[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchFamilias = useCallback(async (forzarRed = false) => {
-    const cached = !forzarRed
-      ? getCached<ListFamiliasResponse>('listFamilias', {})
-      : undefined;
-    if (cached !== undefined) {
-      setItems(cached.items ?? []);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (forzarRed) {
-      clearApiCache();
+  const fetchFamilias = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListFamiliasResponse>('listFamilias', {}, { forzarRed });
+      const res = await call<ListFamiliasResponse>('listFamilias', {});
       setItems(res.items ?? []);
     } catch (err) {
       setError(

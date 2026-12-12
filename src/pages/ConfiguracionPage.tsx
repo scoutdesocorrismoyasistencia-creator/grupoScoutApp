@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Search, X } from 'lucide-react';
+import { RefreshCw, RotateCcw, Search, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type ConfigRegistroFila,
@@ -73,12 +73,18 @@ export const ConfiguracionPage: React.FC = () => {
   const [restoringAll, setRestoringAll] = useState(false);
   const [restoreAllError, setRestoreAllError] = useState<string | null>(null);
 
+  // Textos / Campos refresh state
+  const [textosRefreshing, setTextosRefreshing] = useState(false);
+  const [camposRefreshTrigger, setCamposRefreshTrigger] = useState(0);
+  const [camposRefreshing, setCamposRefreshing] = useState(false);
+
   // Registro de cambios tab state
   const [registroLimit, setRegistroLimit] = useState<number>(200);
   const [registroData, setRegistroData] = useState<ListConfigRegistroResponse | null>(
     null
   );
   const [registroLoading, setRegistroLoading] = useState(false);
+  const [registroRefreshing, setRegistroRefreshing] = useState(false);
   const [registroError, setRegistroError] = useState<string | null>(null);
   const [registroLoadedOnce, setRegistroLoadedOnce] = useState(false);
   const [registroStale, setRegistroStale] = useState(false);
@@ -277,18 +283,17 @@ export const ConfiguracionPage: React.FC = () => {
     }
   };
 
-  const fetchRegistro = useCallback(async (limite: number, forzarRed = false) => {
-    if (forzarRed) {
-      clearApiCache();
+  const fetchRegistro = useCallback(async (limite: number, isRefresh = false) => {
+    if (isRefresh) {
+      setRegistroRefreshing(true);
+    } else {
+      setRegistroLoading(true);
     }
-    setRegistroLoading(true);
     setRegistroError(null);
     try {
-      const res = await call<ListConfigRegistroResponse>(
-        'listConfigRegistro',
-        { limite },
-        { forzarRed }
-      );
+      const res = await call<ListConfigRegistroResponse>('listConfigRegistro', {
+        limite,
+      });
       setRegistroData({
         filas: res?.filas ?? [],
         total: res?.total ?? res?.filas?.length ?? 0,
@@ -303,12 +308,13 @@ export const ConfiguracionPage: React.FC = () => {
       );
     } finally {
       setRegistroLoading(false);
+      setRegistroRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     if (activeTab === 'registro' && (!registroLoadedOnce || registroStale)) {
-      void fetchRegistro(registroLimit, registroStale);
+      void fetchRegistro(registroLimit);
     }
   }, [activeTab, registroLoadedOnce, registroStale, registroLimit, fetchRegistro]);
 
@@ -317,6 +323,39 @@ export const ConfiguracionPage: React.FC = () => {
     setRegistroLimit(nextLimit);
     void fetchRegistro(nextLimit, true);
   };
+
+  const handleRefreshActiveTab = async () => {
+    if (activeTab === 'textos') {
+      setTextosRefreshing(true);
+      setSaveError(null);
+      try {
+        await refreshConfig();
+      } catch (err) {
+        setSaveError(
+          err instanceof ApiError
+            ? err.message
+            : 'No se pudieron actualizar los textos de configuración.'
+        );
+      } finally {
+        setTextosRefreshing(false);
+      }
+      return;
+    }
+
+    if (activeTab === 'campos') {
+      setCamposRefreshTrigger((n) => n + 1);
+      return;
+    }
+
+    await fetchRegistro(registroLimit, true);
+  };
+
+  const isRefreshingActiveTab =
+    activeTab === 'textos'
+      ? textosRefreshing
+      : activeTab === 'campos'
+        ? camposRefreshing
+        : registroLoading || registroRefreshing;
 
   const registroColumns: TableColumn<ConfigRegistroFila>[] = useMemo(
     () => [
@@ -368,20 +407,34 @@ export const ConfiguracionPage: React.FC = () => {
           </p>
         </div>
 
-        {activeTab === 'textos' && canEdit && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={saving || restoringAll || serverOverrideEntries.length === 0}
-            onClick={() => {
-              setRestoreAllError(null);
-              setRestoreAllOpen(true);
-            }}
-            className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            disabled={isRefreshingActiveTab}
+            onClick={() => void handleRefreshActiveTab()}
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
-            <RotateCcw className="w-4 h-4 text-[#55635A]" />
-            <span>Restaurar todos los textos</span>
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[#55635A] ${isRefreshingActiveTab ? 'animate-spin' : ''}`}
+            />
+            <span>{isRefreshingActiveTab ? 'Actualizando...' : 'Actualizar'}</span>
           </button>
-        )}
+
+          {activeTab === 'textos' && canEdit && (
+            <button
+              type="button"
+              disabled={saving || restoringAll || serverOverrideEntries.length === 0}
+              onClick={() => {
+                setRestoreAllError(null);
+                setRestoreAllOpen(true);
+              }}
+              className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4 text-[#55635A]" />
+              <span>Restaurar todos los textos</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Tabs */}
@@ -786,6 +839,8 @@ export const ConfiguracionPage: React.FC = () => {
       ) : activeTab === 'campos' ? (
         <ConfigCamposTab
           canEdit={canEdit}
+          refreshTrigger={camposRefreshTrigger}
+          onRefreshingChange={setCamposRefreshing}
           onConfigMutated={() => setRegistroStale(true)}
         />
       ) : (
@@ -815,7 +870,7 @@ export const ConfiguracionPage: React.FC = () => {
             getRowKey={(r, idx) => `${r.fecha}-${r.que}-${idx}`}
             loading={registroLoading}
             error={registroError}
-            onRetry={() => void fetchRegistro(registroLimit)}
+            onRetry={() => void fetchRegistro(registroLimit, true)}
             searchPlaceholder="Buscar por usuario, campo o valor..."
             emptyTitle="Sin cambios registrados"
             emptyDescription="Todavía no se registraron modificaciones en la configuración."

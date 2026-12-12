@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type DatosRamaDetailResponse,
@@ -92,33 +92,17 @@ export const DatosRamasPage: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const initialCacheParams = {
-    rama: initialRama,
-    unidad: initialUnidad,
-    activo: true,
-  };
-  const initialUnidadCached = canDatosUnidad
-    ? getCached<ListDatosRamaResponse>('listDatosRama', initialCacheParams)
-    : undefined;
-  const initialEspCached = canEspecialidades
-    ? getCached<ListEspecialidadesResponse>('listEspecialidades', initialCacheParams)
-    : undefined;
-
   // Datos Unidad state
-  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(
-    () => initialUnidadCached ?? null
-  );
+  const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(null);
   const [unidadLoading, setUnidadLoading] = useState<boolean>(
-    () => initialTab === 'datosUnidad' && canDatosUnidad && initialUnidadCached === undefined
+    () => initialTab === 'datosUnidad' && canDatosUnidad
   );
   const [unidadError, setUnidadError] = useState<string | null>(null);
 
   // Especialidades state
-  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(
-    () => initialEspCached ?? null
-  );
+  const [espData, setEspData] = useState<ListEspecialidadesResponse | null>(null);
   const [espLoading, setEspLoading] = useState<boolean>(
-    () => initialTab === 'especialidades' && canEspecialidades && initialEspCached === undefined
+    () => initialTab === 'especialidades' && canEspecialidades
   );
   const [espError, setEspError] = useState<string | null>(null);
 
@@ -180,7 +164,7 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchTabData = useCallback(async (forzarRed = false) => {
+  const fetchTabData = useCallback(async (isRefresh = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -192,27 +176,14 @@ export const DatosRamasPage: React.FC = () => {
     setFilterErrors({});
 
     if (activeTab === 'datosUnidad' && canDatosUnidad) {
-      const cached = !forzarRed
-        ? getCached<ListDatosRamaResponse>('listDatosRama', params)
-        : undefined;
-      if (cached !== undefined) {
-        setUnidadData(cached);
-        setUnidadLoading(false);
-        setUnidadError(null);
-        return;
-      }
-
-      if (forzarRed) {
-        clearApiCache();
+      if (isRefresh) {
         setRefreshing(true);
       } else {
         setUnidadLoading(true);
       }
       setUnidadError(null);
       try {
-        const res = await call<ListDatosRamaResponse>('listDatosRama', params, {
-          forzarRed,
-        });
+        const res = await call<ListDatosRamaResponse>('listDatosRama', params);
         setUnidadData(res);
       } catch (err) {
         if (err instanceof ApiError) {
@@ -226,18 +197,7 @@ export const DatosRamasPage: React.FC = () => {
         setRefreshing(false);
       }
     } else if (activeTab === 'especialidades' && canEspecialidades) {
-      const cached = !forzarRed
-        ? getCached<ListEspecialidadesResponse>('listEspecialidades', params)
-        : undefined;
-      if (cached !== undefined) {
-        setEspData(cached);
-        setEspLoading(false);
-        setEspError(null);
-        return;
-      }
-
-      if (forzarRed) {
-        clearApiCache();
+      if (isRefresh) {
         setRefreshing(true);
       } else {
         setEspLoading(true);
@@ -246,8 +206,7 @@ export const DatosRamasPage: React.FC = () => {
       try {
         const res = await call<ListEspecialidadesResponse>(
           'listEspecialidades',
-          params,
-          { forzarRed }
+          params
         );
         setEspData(res);
       } catch (err) {

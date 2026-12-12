@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { call, clearApiCache, getCached } from '../services/api';
+import { call } from '../services/api';
 import {
   ApiError,
   type ActividadDetailResponse,
@@ -64,18 +64,8 @@ export const AsistenciasPage: React.FC = () => {
   const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
-  const initialCached = getCached<ListAsistenciasResponse>('listAsistencias', {
-    rama: initialRama,
-    unidad: initialUnidad,
-    activo: true,
-  });
-
-  const [data, setData] = useState<ListAsistenciasResponse | null>(
-    () => initialCached ?? null
-  );
-  const [loading, setLoading] = useState<boolean>(
-    () => initialCached === undefined
-  );
+  const [data, setData] = useState<ListAsistenciasResponse | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,7 +110,7 @@ export const AsistenciasPage: React.FC = () => {
     setFilterErrors({});
   };
 
-  const fetchAsistencias = useCallback(async (forzarRed = false) => {
+  const fetchAsistencias = useCallback(async (isRefresh = false) => {
     const params: Record<string, unknown> = {
       rama,
       unidad,
@@ -131,27 +121,14 @@ export const AsistenciasPage: React.FC = () => {
 
     setFilterErrors({});
 
-    const cached = !forzarRed
-      ? getCached<ListAsistenciasResponse>('listAsistencias', params)
-      : undefined;
-    if (cached !== undefined) {
-      setData(cached);
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    if (forzarRed) {
-      clearApiCache();
+    if (isRefresh) {
       setRefreshing(true);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      const res = await call<ListAsistenciasResponse>('listAsistencias', params, {
-        forzarRed,
-      });
+      const res = await call<ListAsistenciasResponse>('listAsistencias', params);
       setData(res);
     } catch (err) {
       if (err instanceof ApiError) {
