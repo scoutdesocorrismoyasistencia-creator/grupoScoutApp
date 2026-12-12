@@ -2,6 +2,7 @@ import React from 'react';
 import {
   CalendarCheck,
   Contact,
+  Download,
   Eye,
   Home,
   Layers,
@@ -13,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { PageId } from '../types';
 
 interface NavItem {
@@ -34,6 +36,7 @@ export const Layout: React.FC<LayoutProps> = ({
   children,
 }) => {
   const { session, logout, previewActive, setPreviewActive, t } = useAuth();
+  const { canInstall, promptInstall } = usePWAInstall();
   if (!session) return null;
 
   const canVerFinanzas = Boolean(session.permisos.finanzas?.ver);
@@ -128,7 +131,17 @@ export const Layout: React.FC<LayoutProps> = ({
           })}
         </nav>
 
-        <div className="p-3 border-t border-[#E6EAE6]">
+        <div className="p-3 border-t border-[#E6EAE6] space-y-1">
+          {canInstall && (
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className="w-full min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium text-[#1B5E3F] hover:bg-[#EFF5F1] transition-colors flex items-center gap-3 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Instalar App</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={logout}
@@ -141,7 +154,7 @@ export const Layout: React.FC<LayoutProps> = ({
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="md:hidden sticky top-0 z-20 bg-white border-b border-[#DCE2DC] px-4 py-1.5 min-h-14 flex items-center justify-between gap-3">
+      <header className="md:hidden sticky top-0 z-20 bg-white border-b border-[#DCE2DC] px-4 py-1.5 min-h-14 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src="logo-grupo.png"
@@ -153,14 +166,26 @@ export const Layout: React.FC<LayoutProps> = ({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={logout}
-          className="min-h-[40px] px-2.5 text-xs font-medium text-[#47544C] hover:text-[#B91C1C] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          <span>{t('nav.cerrarSesion')}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {canInstall && (
+            <button
+              type="button"
+              onClick={() => void promptInstall()}
+              className="min-h-[36px] px-2.5 text-xs font-medium text-[#1B5E3F] bg-[#F1F5F2] border border-[#C6DFCF] hover:bg-[#E4EFE8] rounded-md inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Instalar App</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={logout}
+            className="min-h-[40px] px-2.5 text-xs font-medium text-[#47544C] hover:text-[#B91C1C] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{t('nav.cerrarSesion')}</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Content */}
