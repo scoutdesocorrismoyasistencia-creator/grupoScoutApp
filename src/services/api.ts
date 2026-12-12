@@ -7,11 +7,71 @@ export interface CallOptions {
   skipCache?: boolean;
 }
 
+const CACHE_INVALIDATION_MAP: Record<string, readonly string[] | '*'> = {
+  // Finanzas
+  saveValoresVigentes: ['listCuotasAnual', 'listFondos', 'getFinanzasConfig'],
+  saveEstadoAnualSocio: ['listCuotasAnual', 'listFondos', 'getFinanzasConfig'],
+  registrarCobroCuota: ['listCuotasAnual', 'listFondos', 'getFinanzasConfig'],
+  anularCobroCuota: ['listCuotasAnual', 'listFondos', 'getFinanzasConfig'],
+  saveMovimientoFondo: ['listCuotasAnual', 'listFondos', 'getFinanzasConfig'],
+  anularMovimientoFondo: ['listCuotasAnual', 'listFondos', 'getFinanzasConfig'],
+  // Socios
+  saveSocio: [
+    'getInicio',
+    'listSocios',
+    'getSocio',
+    'listFamilias',
+    'listDatosRama',
+    'listCuotasAnual',
+    'getHistorico',
+  ],
+  // Datos Ramas y Especialidades
+  saveDatosRama: [
+    'getInicio',
+    'listDatosRama',
+    'getDatosRama',
+    'listEspecialidades',
+    'getHistorico',
+  ],
+  saveEspecialidad: [
+    'getInicio',
+    'listDatosRama',
+    'getDatosRama',
+    'listEspecialidades',
+    'getHistorico',
+  ],
+  // Asistencias
+  saveAsistencia: [
+    'listAsistencias',
+    'getPlanilla',
+    'listActividades',
+    'getActividad',
+    'getAsistenciasSocio',
+    'listDatosRama',
+    'getHistorico',
+  ],
+  // Usuarios
+  saveUsuario: ['listUsuarios'],
+  deleteUsuario: ['listUsuarios'],
+  // Configuración
+  saveConfigTextos: '*',
+  saveConfigCampo: '*',
+};
+
 let inMemoryIdToken: string | null = null;
 let noAuthHandler: (() => void) | null = null;
 let activeCacheMap: Map<string, unknown> = new Map<string, unknown>();
 const inFlightRequests = new Map<string, Promise<unknown>>();
+const actionEpochs = new Map<string, number>();
 let cacheEpoch = 0;
+
+function getActionEpoch(action: string): number {
+  return actionEpochs.get(action) ?? 0;
+}
+
+function keyMatchesAction(cacheKey: string, action: string): boolean {
+  return cacheKey === action || cacheKey.startsWith(`${action}{`);
+}
 
 export function bindCacheMap(map: Map<string, unknown>) {
   activeCacheMap = map;
@@ -42,10 +102,40 @@ export function setCached(
   activeCacheMap.set(key, value);
 }
 
+export function invalidateCacheActions(actions: readonly string[]): void {
+  if (actions.length === 0) return;
+
+  for (const action of actions) {
+    actionEpochs.set(action, getActionEpoch(action) + 1);
+  }
+
+  for (const key of Array.from(activeCacheMap.keys())) {
+    if (actions.some((a) => keyMatchesAction(key, a))) {
+      activeCacheMap.delete(key);
+    }
+  }
+
+  for (const key of Array.from(inFlightRequests.keys())) {
+    if (actions.some((a) => keyMatchesAction(key, a))) {
+      inFlightRequests.delete(key);
+    }
+  }
+}
+
 export function clearApiCache(): void {
   cacheEpoch += 1;
+  actionEpochs.clear();
   activeCacheMap.clear();
   inFlightRequests.clear();
+}
+
+export function invalidateCacheForWrite(action: string): void {
+  const target = CACHE_INVALIDATION_MAP[action];
+  if (!target || target === '*') {
+    clearApiCache();
+    return;
+  }
+  invalidateCacheActions(target);
 }
 
 export function isWriteAction(action: string): boolean {
@@ -146,7 +236,7 @@ export async function call<T = unknown>(
 ): Promise<T> {
   if (isWriteAction(action)) {
     const result = await performCall<T>(action, params);
-    clearApiCache();
+    invalidateCacheForWrite(action);
     return result;
   }
 
@@ -166,11 +256,16 @@ export async function call<T = unknown>(
   }
 
   const requestEpoch = cacheEpoch;
+  const requestActionEpoch = getActionEpoch(action);
   const requestToken = inMemoryIdToken;
 
   const promise = performCall<T>(action, params)
     .then((data) => {
-      if (cacheEpoch === requestEpoch && inMemoryIdToken === requestToken) {
+      if (
+        cacheEpoch === requestEpoch &&
+        getActionEpoch(action) === requestActionEpoch &&
+        inMemoryIdToken === requestToken
+      ) {
         activeCacheMap.set(cacheKey, data);
       }
       return data;
