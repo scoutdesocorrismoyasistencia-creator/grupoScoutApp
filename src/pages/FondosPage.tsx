@@ -34,6 +34,20 @@ const MESES_OPCIONES: readonly { value: string; label: string }[] = [
   { value: '12', label: 'Diciembre' },
 ];
 
+function recalculateFondosTotales(movimientos: FondoMovimientoItem[]) {
+  let ingresos = 0;
+  let egresos = 0;
+  for (const mov of movimientos) {
+    if (mov.estadoRegistro === 'Anulado') continue;
+    if (mov.tipo === 'Ingreso') ingresos += mov.monto;
+    else if (mov.tipo === 'Egreso') egresos += mov.monto;
+  }
+  ingresos = Math.round(ingresos * 100) / 100;
+  egresos = Math.round(egresos * 100) / 100;
+  const saldo = Math.round((ingresos - egresos) * 100) / 100;
+  return { ingresos, egresos, saldo };
+}
+
 export const FondosPage: React.FC = () => {
   const { session, lists } = useAuth();
   const canEdit = Boolean(session?.permisos?.finanzas?.editar);
@@ -268,14 +282,61 @@ export const FondosPage: React.FC = () => {
     setSaving(true);
     setFieldErrors({});
     try {
-      await call('saveMovimientoFondo', {
+      const trimmedDesc = descripcion.trim();
+      const res = await call<{ id?: string }>('saveMovimientoFondo', {
         id: editingMov?.id ?? null,
         fecha,
         tipo,
         rama,
         categoria,
-        descripcion: descripcion.trim(),
+        descripcion: trimmedDesc,
         monto: parsedMonto,
+      });
+      const actor =
+        session?.nickname || session?.nombres || session?.mail || '';
+      setData((prev) => {
+        if (!prev) return prev;
+        let nextMovimientos: FondoMovimientoItem[];
+        if (editingMov) {
+          nextMovimientos = prev.movimientos
+            .map((m) =>
+              m.id === editingMov.id
+                ? {
+                    ...m,
+                    fecha,
+                    tipo,
+                    rama,
+                    categoria,
+                    descripcion: trimmedDesc,
+                    monto: parsedMonto,
+                    modificadoPor: actor || m.modificadoPor,
+                  }
+                : m
+            )
+            .filter((m) => !ramaFilter || m.rama === ramaFilter);
+        } else {
+          const newMov: FondoMovimientoItem = {
+            id: res?.id || `mov-${Date.now()}`,
+            fecha,
+            tipo,
+            rama,
+            categoria,
+            descripcion: trimmedDesc,
+            monto: parsedMonto,
+            estadoRegistro: 'Válido',
+            esCalculado: false,
+            editable: true,
+            modificadoPor: actor,
+          };
+          nextMovimientos =
+            !ramaFilter || newMov.rama === ramaFilter
+              ? [newMov, ...prev.movimientos]
+              : prev.movimientos;
+        }
+        return {
+          totales: recalculateFondosTotales(nextMovimientos),
+          movimientos: nextMovimientos,
+        };
       });
       setModalOpen(false);
       setSuccessMessage(
@@ -283,7 +344,6 @@ export const FondosPage: React.FC = () => {
           ? 'Movimiento actualizado correctamente.'
           : 'Movimiento registrado correctamente.'
       );
-      await fetchFondos();
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -301,10 +361,22 @@ export const FondosPage: React.FC = () => {
     setAnularError(null);
     setAnulando(true);
     try {
-      await call('anularMovimientoFondo', { id: anularTarget.id });
+      const targetId = anularTarget.id;
+      await call('anularMovimientoFondo', { id: targetId });
+      setData((prev) => {
+        if (!prev) return prev;
+        const nextMovimientos = incluirAnulados
+          ? prev.movimientos.map((m) =>
+              m.id === targetId ? { ...m, estadoRegistro: 'Anulado' } : m
+            )
+          : prev.movimientos.filter((m) => m.id !== targetId);
+        return {
+          totales: recalculateFondosTotales(nextMovimientos),
+          movimientos: nextMovimientos,
+        };
+      });
       setAnularTarget(null);
       setSuccessMessage('Movimiento anulado correctamente.');
-      await fetchFondos();
     } catch (err) {
       setAnularError(
         err instanceof ApiError
