@@ -279,6 +279,7 @@ export const FondosPage: React.FC = () => {
         header: 'Fecha',
         accessor: (r) => formatDateDisplay(r.fecha),
         sortAccessor: (r) => r.fecha,
+        filterable: false,
         tabular: true,
         render: (r) => (
           <span
@@ -294,6 +295,7 @@ export const FondosPage: React.FC = () => {
         key: 'tipo',
         header: 'Tipo',
         accessor: (r) => r.tipo,
+        filterable: false,
         render: (r) => {
           const isAnulado = r.estadoRegistro === 'Anulado';
           const isIngreso = r.tipo === 'Ingreso';
@@ -316,6 +318,7 @@ export const FondosPage: React.FC = () => {
         key: 'rama',
         header: 'Rama',
         accessor: (r) => r.rama,
+        filterable: false,
         render: (r) => (
           <span
             className={
@@ -330,6 +333,7 @@ export const FondosPage: React.FC = () => {
         key: 'categoria',
         header: 'Categoría',
         accessor: (r) => r.categoria,
+        filterable: false,
         render: (r) => (
           <span
             className={
@@ -344,6 +348,7 @@ export const FondosPage: React.FC = () => {
         key: 'descripcion',
         header: 'Descripción',
         accessor: (r) => r.descripcion,
+        filterable: false,
         render: (r) => (
           <span
             className={
@@ -359,6 +364,7 @@ export const FondosPage: React.FC = () => {
         header: 'Monto',
         accessor: (r) => formatCurrency(r.monto),
         sortAccessor: (r) => r.monto,
+        filterable: false,
         align: 'right',
         tabular: true,
         render: (r) => {

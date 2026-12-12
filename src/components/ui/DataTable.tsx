@@ -249,33 +249,43 @@ export function DataTable<T>({
       {/* Mobile filters & sort drawer */}
       {showMobileFilters && (
         <div className="md:hidden bg-white border border-[#DCE2DC] rounded-lg p-3 space-y-2.5">
-          <div className="text-xs font-semibold text-[#2A352E]">
-            {t('mensajesGenerales.tabla.filtrarColumna')}
-          </div>
-          <div className="grid grid-cols-1 gap-2">
-            {columns
-              .filter((c) => c.filterable !== false)
-              .map((col) => (
-                <div key={col.key} className="flex flex-col gap-1">
-                  <label className="text-xs text-[#55635A]">{col.header}</label>
-                  <select
-                    value={columnFilters[col.key] ?? ''}
-                    onChange={(e) =>
-                      setColumnFilters((prev) => ({ ...prev, [col.key]: e.target.value }))
-                    }
-                    className="min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded-md text-[#18201B]"
-                  >
-                    <option value="">{t('mensajesGenerales.tabla.todos')}</option>
-                    {(columnOptions[col.key] ?? []).map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-          </div>
-          <div className="pt-2 border-t border-[#E5EAE5] flex flex-col gap-1">
+          {columns.some((c) => c.filterable !== false) && (
+            <>
+              <div className="text-xs font-semibold text-[#2A352E]">
+                {t('mensajesGenerales.tabla.filtrarColumna')}
+              </div>
+              <div className="grid grid-cols-1 gap-2">
+                {columns
+                  .filter((c) => c.filterable !== false)
+                  .map((col) => (
+                    <div key={col.key} className="flex flex-col gap-1">
+                      <label className="text-xs text-[#55635A]">{col.header}</label>
+                      <select
+                        value={columnFilters[col.key] ?? ''}
+                        onChange={(e) =>
+                          setColumnFilters((prev) => ({ ...prev, [col.key]: e.target.value }))
+                        }
+                        className="min-h-[40px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded-md text-[#18201B]"
+                      >
+                        <option value="">{t('mensajesGenerales.tabla.todos')}</option>
+                        {(columnOptions[col.key] ?? []).map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+              </div>
+            </>
+          )}
+          <div
+            className={`${
+              columns.some((c) => c.filterable !== false)
+                ? 'pt-2 border-t border-[#E5EAE5]'
+                : ''
+            } flex flex-col gap-1`}
+          >
             <label className="text-xs text-[#55635A]">
               {t('mensajesGenerales.tabla.ordenarPor')}
             </label>
