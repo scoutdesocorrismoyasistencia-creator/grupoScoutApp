@@ -9,7 +9,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { call } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type ConfigCampo,
@@ -126,6 +128,7 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   onConfigMutated,
 }) => {
   const { refreshConfig } = useAuth();
+  const { isOffline } = useOnlineStatus();
 
   const [data, setData] = useState<GetConfigCamposResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -246,6 +249,7 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   );
 
   const openCreateModal = (initialTabla: ConfigCampoTabla) => {
+    if (isOffline) return;
     const tablaMeta = tablas.find((t) => t.clave === initialTabla) ?? tablas[0];
     const freeCols = tablaMeta?.columnasLibres ?? [];
     setEditingCampo(null);
@@ -276,6 +280,7 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   };
 
   const openEditModal = (campo: ConfigCampo) => {
+    if (isOffline) return;
     const existingRoles = Array.isArray(campo.roles) ? campo.roles.filter(Boolean) : [];
     const existingOpciones = Array.isArray(campo.opciones) ? [...campo.opciones] : [];
 
@@ -464,6 +469,7 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
   };
 
   const executeSave = async () => {
+    if (isOffline) return;
     setSaving(true);
     setSaveError(null);
     setDeactivateConfirmOpen(false);
@@ -536,7 +542,7 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
 
   const handleSubmitModal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || isOffline) return;
     setSaveError(null);
     if (!validateForm()) return;
 
@@ -630,8 +636,10 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
                   {canEdit && (
                     <button
                       type="button"
+                      disabled={isOffline}
+                      title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                       onClick={() => openCreateModal(tb.clave)}
-                      className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Agregar campo</span>
@@ -712,8 +720,10 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
                             <div className="shrink-0">
                               <button
                                 type="button"
+                                disabled={isOffline}
+                                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                                 onClick={() => openEditModal(campo)}
-                                className="min-h-[36px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                className="min-h-[36px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-50 disabled:cursor-not-allowed rounded-md inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                               >
                                 <Pencil className="w-3.5 h-3.5 text-[#55635A]" />
                                 <span>Editar</span>
@@ -750,8 +760,9 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
             <button
               type="submit"
               form="config-campo-form"
-              disabled={saving}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              disabled={saving || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {saving
                 ? 'Guardando...'
@@ -1269,9 +1280,10 @@ export const ConfigCamposTab: React.FC<ConfigCamposTabProps> = ({
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={() => void executeSave()}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {saving ? 'Guardando...' : 'Desactivar'}
             </button>

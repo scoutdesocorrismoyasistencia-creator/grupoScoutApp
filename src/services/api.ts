@@ -1,275 +1,94 @@
-import { BACKEND_URL, REAL_ACTIONS } from '../config/constants';
-import { ApiError, type ApiErrorPayload } from '../types';
-import { mockCall } from './mockDb';
+import {
+  activeCache,
+  actionEpochs,
+  buildCacheKey,
+  CACHEABLE_ACTIONS,
+  FULL_CLEAR_ACTIONS,
+  getGlobalClearEpoch,
+  inFlightRequests,
+  INVALIDATION_MAP,
+  invalidateCachePrefixes,
+  emitCacheInvalidation,
+  clearApiCache,
+  READ_ONLY_HELPER_ACTIONS,
+  recordQuerySavedAt,
+  runRequest,
+  setCached as setCachedMemory,
+  type CallOptions,
+} from './apiCore';
+import {
+  isAppOnline,
+  markNetworkOffline,
+  OFFLINE_CORREGIR_BLOCKED_MESSAGE,
+  OFFLINE_WRITE_BLOCKED_MESSAGE,
+} from './networkStatus';
+import { getQueryRecord, putQueryRecord } from './offlineDb';
+import {
+  buildFallbackPlanillaFromQueries,
+  queueOfflineAttendance,
+} from './offlineSync';
+import { ApiError } from '../types';
 
-export interface CallOptions {
-  forceRefresh?: boolean;
-}
-
-export interface CacheInvalidationEvent {
-  clearAll: boolean;
-  prefixes: readonly string[];
-}
-
-export type CacheInvalidationListener = (event: CacheInvalidationEvent) => void;
-
-const CACHEABLE_ACTIONS = new Set<string>([
-  'getInicio',
-  'listSocios',
-  'getSocio',
-  'listFamilias',
-  'listDatosRama',
-  'getDatosRama',
-  'listEspecialidades',
-  'listAsistencias',
-  'getPlanilla',
-  'listActividades',
-  'getActividad',
-  'getAsistenciasSocio',
-  'listCuotasAnual',
-  'listFondos',
-  'getFinanzasConfig',
-  'listUsuarios',
-  'getHistorico',
-]);
-
-const FINANZAS_INVALIDATION_PREFIXES: readonly string[] = [
-  'listCuotasAnual',
-  'listFondos',
-  'getFinanzasConfig',
-];
-
-const INVALIDATION_MAP: Record<string, readonly string[]> = {
-  saveSocio: [
-    'getInicio',
-    'listSocios',
-    'getSocio',
-    'listFamilias',
-    'listDatosRama',
-    'getDatosRama',
-    'listEspecialidades',
-    'listAsistencias',
-    'getPlanilla',
-    'listCuotasAnual',
-    'getHistorico',
-  ],
-  saveEspecialidad: [
-    'listDatosRama',
-    'getDatosRama',
-    'listEspecialidades',
-    'getInicio',
-    'getHistorico',
-  ],
-  saveDatosRama: [
-    'listDatosRama',
-    'getDatosRama',
-    'getInicio',
-    'getHistorico',
-  ],
-  saveAsistencia: [
-    'listAsistencias',
-    'getPlanilla',
-    'listActividades',
-    'getActividad',
-    'getAsistenciasSocio',
-    'listDatosRama',
-    'getHistorico',
-  ],
-  registrarCobroCuota: FINANZAS_INVALIDATION_PREFIXES,
-  anularCobroCuota: FINANZAS_INVALIDATION_PREFIXES,
-  saveEstadoAnualSocio: FINANZAS_INVALIDATION_PREFIXES,
-  saveValoresVigentes: FINANZAS_INVALIDATION_PREFIXES,
-  saveMovimientoFondo: FINANZAS_INVALIDATION_PREFIXES,
-  anularMovimientoFondo: FINANZAS_INVALIDATION_PREFIXES,
-  saveUsuario: ['listUsuarios'],
-  deleteUsuario: ['listUsuarios'],
-};
-
-const FULL_CLEAR_ACTIONS = new Set<string>([
-  'saveConfigTextos',
-  'saveConfigCampo',
-]);
-
-let inMemoryIdToken: string | null = null;
-let noAuthHandler: (() => void) | null = null;
-
-const fallbackCache = new Map<string, unknown>();
-let boundCacheMap: Map<string, unknown> | null = null;
-const inFlightRequests = new Map<string, Promise<unknown>>();
-const actionEpochs = new Map<string, number>();
-let globalClearEpoch = 0;
-
-const invalidationListeners = new Set<CacheInvalidationListener>();
-
-function activeCache(): Map<string, unknown> {
-  return boundCacheMap ?? fallbackCache;
-}
-
-export function bindCacheMap(map: Map<string, unknown> | null) {
-  boundCacheMap = map;
-}
-
-export function subscribeCacheInvalidation(
-  listener: CacheInvalidationListener
-): () => void {
-  invalidationListeners.add(listener);
-  return () => {
-    invalidationListeners.delete(listener);
-  };
-}
-
-function emitCacheInvalidation(event: CacheInvalidationEvent): void {
-  for (const listener of Array.from(invalidationListeners)) {
-    listener(event);
-  }
-}
-
-export function buildCacheKey(
-  action: string,
-  params: Record<string, unknown> = {}
-): string {
-  return action + JSON.stringify(params);
-}
-
-function keyMatchesPrefix(key: string, prefix: string): boolean {
-  return (
-    key === prefix ||
-    key.startsWith(`${prefix}{`) ||
-    key.startsWith(`${prefix}[`)
-  );
-}
-
-export function getCached<T = unknown>(
-  action: string,
-  params: Record<string, unknown> = {}
-): T | undefined {
-  if (!CACHEABLE_ACTIONS.has(action)) return undefined;
-  const key = buildCacheKey(action, params);
-  const cache = activeCache();
-  if (!cache.has(key)) return undefined;
-  return cache.get(key) as T;
-}
+export {
+  bindCacheMap,
+  buildCacheKey,
+  clearApiCache,
+  clearQuerySavedAtMap,
+  emitCacheInvalidation,
+  getAuthToken,
+  getCached,
+  getQuerySavedAt,
+  invalidateCachePrefixes,
+  registerNoAuthHandler,
+  setAuthToken,
+  subscribeCacheInvalidation,
+  subscribeQuerySavedAt,
+  type CacheInvalidationEvent,
+  type CacheInvalidationListener,
+  type CallOptions,
+} from './apiCore';
 
 export function setCached(
   action: string,
   params: Record<string, unknown>,
-  value: unknown
+  value: unknown,
+  persistToOfflineDb = false
 ): void {
-  if (!CACHEABLE_ACTIONS.has(action)) return;
-  const key = buildCacheKey(action, params);
-  activeCache().set(key, value);
-}
-
-export function invalidateCachePrefixes(prefixes: readonly string[]): void {
-  const cache = activeCache();
-  for (const prefix of prefixes) {
-    actionEpochs.set(prefix, (actionEpochs.get(prefix) ?? 0) + 1);
-  }
-  for (const key of Array.from(cache.keys())) {
-    if (prefixes.some((prefix) => keyMatchesPrefix(key, prefix))) {
-      cache.delete(key);
-    }
-  }
-  for (const key of Array.from(inFlightRequests.keys())) {
-    if (prefixes.some((prefix) => keyMatchesPrefix(key, prefix))) {
-      inFlightRequests.delete(key);
-    }
+  setCachedMemory(action, params, value);
+  if (persistToOfflineDb && CACHEABLE_ACTIONS.has(action)) {
+    const key = buildCacheKey(action, params);
+    const now = Date.now();
+    recordQuerySavedAt(key, now);
+    void putQueryRecord(key, action, value, now);
   }
 }
 
-export function clearApiCache(): void {
-  globalClearEpoch += 1;
-  actionEpochs.clear();
-  activeCache().clear();
-  fallbackCache.clear();
-  inFlightRequests.clear();
-}
-
-export function setAuthToken(token: string | null) {
-  inMemoryIdToken = token;
-}
-
-export function getAuthToken(): string | null {
-  return inMemoryIdToken;
-}
-
-export function registerNoAuthHandler(handler: (() => void) | null) {
-  noAuthHandler = handler;
-}
-
-interface BackendEnvelope<T> {
-  ok: boolean;
-  data?: T;
-  error?: ApiErrorPayload;
-}
-
-async function executeRealCall<T>(
+async function readQueryFromOfflineDb<T>(
   action: string,
   params: Record<string, unknown>,
-  token: string | null
-): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(BACKEND_URL, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
-      body: JSON.stringify({
-        token: token ?? '',
-        action,
-        params,
-      }),
-      redirect: 'follow',
-    });
-  } catch {
-    throw new ApiError({
-      code: 'SERVER',
-      message:
-        'No se pudo conectar con el servidor. Verificá tu conexión e intentá nuevamente.',
-    });
+  key: string,
+  cache: Map<string, unknown>
+): Promise<T | null> {
+  const record = await getQueryRecord<T>(key);
+  if (record) {
+    cache.set(key, record.response);
+    recordQuerySavedAt(key, record.savedAt);
+    return record.response;
   }
 
-  let parsed: BackendEnvelope<T>;
-  try {
-    parsed = (await response.json()) as BackendEnvelope<T>;
-  } catch {
-    throw new ApiError({
-      code: 'SERVER',
-      message: 'La respuesta del servidor no tiene un formato válido.',
-    });
-  }
-
-  if (!parsed.ok) {
-    throw new ApiError(
-      parsed.error ?? {
-        code: 'SERVER',
-        message: 'Ocurrió un error inesperado en el servidor.',
-      }
+  if (action === 'getPlanilla') {
+    const fallback = await buildFallbackPlanillaFromQueries(
+      String(params.rama ?? ''),
+      String(params.unidad ?? '')
     );
-  }
-
-  return parsed.data as T;
-}
-
-async function runRequest<T>(
-  action: string,
-  params: Record<string, unknown>
-): Promise<T> {
-  if (!REAL_ACTIONS.includes(action)) {
-    return (await mockCall(action, params)) as T;
-  }
-
-  try {
-    return await executeRealCall<T>(action, params, inMemoryIdToken);
-  } catch (err) {
-    if (err instanceof ApiError && err.code === 'NO_AUTH') {
-      clearApiCache();
-      noAuthHandler?.();
+    if (fallback) {
+      cache.set(key, fallback.items);
+      recordQuerySavedAt(key, fallback.savedAt);
+      return fallback.items as unknown as T;
     }
-    throw err;
   }
+
+  return null;
 }
 
 export async function call<T = unknown>(
@@ -278,34 +97,71 @@ export async function call<T = unknown>(
   options?: CallOptions
 ): Promise<T> {
   const isCacheable = CACHEABLE_ACTIONS.has(action);
+  const isReadHelper = READ_ONLY_HELPER_ACTIONS.has(action);
   const forceRefresh = Boolean(options?.forceRefresh);
 
   if (isCacheable) {
     const key = buildCacheKey(action, params);
     const cache = activeCache();
 
+    // Offline read path: serve from RAM or IndexedDB "queries" without network fetch
+    if (!isAppOnline()) {
+      const offlineData = await readQueryFromOfflineDb<T>(
+        action,
+        params,
+        key,
+        cache
+      );
+      if (offlineData !== null) {
+        return offlineData;
+      }
+      if (!forceRefresh && cache.has(key)) {
+        return cache.get(key) as T;
+      }
+      throw new ApiError({
+        code: 'SERVER',
+        message: 'Sin conexión y sin copia local guardada para esta consulta.',
+      });
+    }
+
     if (!forceRefresh && cache.has(key)) {
       return cache.get(key) as T;
     }
 
-    if (inFlightRequests.has(key)) {
-      if (!forceRefresh) {
-        return (await inFlightRequests.get(key)) as T;
-      }
+    if (inFlightRequests.has(key) && !forceRefresh) {
+      return (await inFlightRequests.get(key)) as T;
     }
 
-    const startGlobalEpoch = globalClearEpoch;
+    const startGlobalEpoch = getGlobalClearEpoch();
     const startActionEpoch = actionEpochs.get(action) ?? 0;
 
     const promise = runRequest<T>(action, params)
       .then((res) => {
+        const now = Date.now();
         if (
-          startGlobalEpoch === globalClearEpoch &&
+          startGlobalEpoch === getGlobalClearEpoch() &&
           startActionEpoch === (actionEpochs.get(action) ?? 0)
         ) {
           cache.set(key, res);
         }
+        recordQuerySavedAt(key, now);
+        void putQueryRecord(key, action, res, now);
         return res;
+      })
+      .catch(async (err) => {
+        if (err instanceof ApiError && err.isNetworkError) {
+          markNetworkOffline();
+          const offlineData = await readQueryFromOfflineDb<T>(
+            action,
+            params,
+            key,
+            cache
+          );
+          if (offlineData !== null) {
+            return offlineData;
+          }
+        }
+        throw err;
       })
       .finally(() => {
         if (inFlightRequests.get(key) === promise) {
@@ -317,7 +173,47 @@ export async function call<T = unknown>(
     return await promise;
   }
 
-  const res = await runRequest<T>(action, params);
+  if (isReadHelper) {
+    if (!isAppOnline()) {
+      throw new ApiError({
+        code: 'SERVER',
+        message: 'Esta consulta requiere conexión a internet.',
+      });
+    }
+    return await runRequest<T>(action, params);
+  }
+
+  // Write actions: block offline unless saveAsistencia + modo === 'nuevo'
+  const handleOfflineWrite = async (): Promise<T> => {
+    if (action !== 'saveAsistencia') {
+      throw new ApiError({
+        code: 'SERVER',
+        message: OFFLINE_WRITE_BLOCKED_MESSAGE,
+      });
+    }
+    if (params.modo !== 'nuevo') {
+      throw new ApiError({
+        code: 'SERVER',
+        message: OFFLINE_CORREGIR_BLOCKED_MESSAGE,
+      });
+    }
+    return (await queueOfflineAttendance(params)) as unknown as T;
+  };
+
+  if (!isAppOnline()) {
+    return await handleOfflineWrite();
+  }
+
+  let res: T;
+  try {
+    res = await runRequest<T>(action, params);
+  } catch (err) {
+    if (err instanceof ApiError && err.isNetworkError) {
+      markNetworkOffline();
+      return await handleOfflineWrite();
+    }
+    throw err;
+  }
 
   if (FULL_CLEAR_ACTIONS.has(action)) {
     clearApiCache();

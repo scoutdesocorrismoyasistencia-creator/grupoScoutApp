@@ -15,7 +15,7 @@ import { UsuariosPage } from './pages/UsuariosPage';
 import { ConfiguracionPage } from './pages/ConfiguracionPage';
 
 const AppContent: React.FC = () => {
-  const { session, lists, t } = useAuth();
+  const { session, lists, initializingOffline, t } = useAuth();
   const [currentPage, setCurrentPage] = useState<PageId>('inicio');
   const [pendingSocioId, setPendingSocioId] = useState<string | null>(null);
 
@@ -31,6 +31,14 @@ const AppContent: React.FC = () => {
     },
     [session?.permisos.socios.ver]
   );
+
+  if (initializingOffline) {
+    return (
+      <div className="min-h-screen bg-[#F6F7F5] flex items-center justify-center px-4">
+        <div className="text-sm font-medium text-[#55635A]">{t('app.cargando')}</div>
+      </div>
+    );
+  }
 
   if (!session) {
     return <LoginPage />;

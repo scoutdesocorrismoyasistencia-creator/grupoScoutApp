@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type AltaRecienteItem,
@@ -13,6 +16,7 @@ import {
 import { formatDateDisplay } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
 import { ErrorBanner } from '../components/ui/FormControls';
+import { OfflineDataBanner } from '../components/ui/OfflineDataBanner';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
 
 interface InicioPageProps {
@@ -23,7 +27,9 @@ interface InicioPageProps {
 export const InicioPage: React.FC<InicioPageProps> = ({
   onNavigateToSocio,
 }) => {
-  const { session, consumeBootstrapInicio, t } = useAuth();
+  const { session, consumeBootstrapInicio, offlineSnapshotAt, t } = useAuth();
+  const { isOffline } = useOnlineStatus();
+  const querySavedAt = useQuerySavedAt('getInicio', {});
   const initialInicio =
     getCached<InicioData>('getInicio', {}) ?? consumeBootstrapInicio() ?? null;
   const [data, setData] = useState<InicioData | null>(() => initialInicio);
@@ -181,7 +187,8 @@ export const InicioPage: React.FC<InicioPageProps> = ({
 
         <button
           type="button"
-          disabled={loading || refreshing}
+          disabled={loading || refreshing || isOffline}
+          title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
           onClick={() => void fetchInicio(true, true)}
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
         >
@@ -189,6 +196,8 @@ export const InicioPage: React.FC<InicioPageProps> = ({
           <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
         </button>
       </div>
+
+      <OfflineDataBanner savedAt={querySavedAt ?? offlineSnapshotAt} />
 
       {error && <ErrorBanner message={error} onRetry={() => void fetchInicio(true, true)} />}
 

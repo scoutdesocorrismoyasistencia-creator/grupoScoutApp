@@ -2,7 +2,10 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { Plus, Trash2, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type ResponsableRecord,
@@ -19,6 +22,7 @@ import {
 } from '../utils/format';
 import { ErrorBanner, FormField, SelectInput, TextInput } from './ui/FormControls';
 import { Modal } from './ui/Modal';
+import { OfflineDataBanner } from './ui/OfflineDataBanner';
 import {
   buildExtrasInitialState,
   buildExtrasPayload,
@@ -72,6 +76,7 @@ export function useSocioModals({
   readOnly = false,
 }: UseSocioModalsOptions = {}) {
   const { session, lists, configCampos, t } = useAuth();
+  const { isOffline } = useOnlineStatus();
   const sociosCampos = useMemo(
     () => getCamposForTabla(configCampos, 'socios'),
     [configCampos]
@@ -83,6 +88,10 @@ export function useSocioModals({
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailData, setDetailData] = useState<SocioDetailResponse | null>(null);
+  const detailSavedAt = useQuerySavedAt(
+    'getSocio',
+    detailTargetId ? { id: detailTargetId } : {}
+  );
 
   // Form modal
   const [formOpen, setFormOpen] = useState(false);
@@ -148,6 +157,7 @@ export function useSocioModals({
   });
 
   const openNewForm = useCallback(() => {
+    if (isOffline) return;
     const defaultRama = lists?.ramas[0] ?? 'Lobatos';
     const defaultUnidades = lists
       ? getUnidadesForSocioForm(lists, defaultRama, 'Beneficiario')
@@ -160,10 +170,10 @@ export function useSocioModals({
     setFieldErrors({});
     setFormError(null);
     setFormOpen(true);
-  }, [lists, sociosCampos]);
+  }, [isOffline, lists, sociosCampos]);
 
   const openEditFromDetail = useCallback(() => {
-    if (!detailData || readOnly || detailData.editable !== true) return;
+    if (!detailData || readOnly || detailData.editable !== true || isOffline) return;
     const pos = detailData.socio.posicion;
     const isAdultOrDir = isAdultoODirigentePos(pos);
     const isBenef = pos === 'Beneficiario';
@@ -199,7 +209,7 @@ export function useSocioModals({
     setFormError(null);
     setDetailOpen(false);
     setFormOpen(true);
-  }, [detailData, lists, readOnly, sociosCampos]);
+  }, [detailData, isOffline, lists, readOnly, sociosCampos]);
 
   const availableUnidades = useMemo(() => {
     if (!lists) return [];
@@ -493,8 +503,10 @@ export function useSocioModals({
             {canEditDetail && (
               <button
                 type="button"
+                disabled={isOffline}
+                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                 onClick={openEditFromDetail}
-                className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-md inline-flex items-center gap-2 cursor-pointer"
+                className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-55 disabled:cursor-not-allowed text-white rounded-md inline-flex items-center gap-2 cursor-pointer"
               >
                 <UserCheck className="w-4 h-4" />
                 <span>{t('socios.detalle.botonEditar')}</span>
@@ -503,6 +515,7 @@ export function useSocioModals({
           </>
         }
       >
+        {detailData && <OfflineDataBanner savedAt={detailSavedAt} />}
         {detailLoading ? (
           <div className="py-8 text-sm text-[#5B6860] text-center">
             {t('socios.detalle.cargando')}
@@ -541,7 +554,8 @@ export function useSocioModals({
             <button
               type="submit"
               form="socio-form"
-              disabled={saving}
+              disabled={saving || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >
               {saving ? t('mensajesGenerales.boton.guardando') : t('socios.form.botonGuardar')}

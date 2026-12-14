@@ -30,6 +30,8 @@ export interface RowAction<T> {
   label: string;
   onClick: (row: T) => void;
   visible?: (row: T) => boolean;
+  disabled?: (row: T) => boolean;
+  disabledTitle?: string;
   danger?: boolean;
 }
 
@@ -480,24 +482,32 @@ export function DataTable<T>({
                                       openUpwards ? 'bottom-full mb-1' : 'mt-1'
                                     }`}
                                   >
-                                    {visibleActions.map((act) => (
-                                      <button
-                                        key={act.label}
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => {
-                                          setOpenMenuKey(null);
-                                          act.onClick(row);
-                                        }}
-                                        className={`w-full px-3.5 py-2 text-sm text-left transition-colors cursor-pointer ${
-                                          act.danger
-                                            ? 'text-[#B91C1C] hover:bg-[#FEF2F2]'
-                                            : 'text-[#18201B] hover:bg-[#F3F6F3]'
-                                        }`}
-                                      >
-                                        {act.label}
-                                      </button>
-                                    ))}
+                                    {visibleActions.map((act) => {
+                                      const isDisabled = act.disabled ? act.disabled(row) : false;
+                                      return (
+                                        <button
+                                          key={act.label}
+                                          type="button"
+                                          role="menuitem"
+                                          disabled={isDisabled}
+                                          title={isDisabled ? act.disabledTitle : undefined}
+                                          onClick={() => {
+                                            if (isDisabled) return;
+                                            setOpenMenuKey(null);
+                                            act.onClick(row);
+                                          }}
+                                          className={`w-full px-3.5 py-2 text-sm text-left transition-colors ${
+                                            isDisabled
+                                              ? 'text-[#9CA8A0] cursor-not-allowed'
+                                              : act.danger
+                                                ? 'text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer'
+                                                : 'text-[#18201B] hover:bg-[#F3F6F3] cursor-pointer'
+                                          }`}
+                                        >
+                                          {act.label}
+                                        </button>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
@@ -538,24 +548,32 @@ export function DataTable<T>({
                         role="menu"
                         className="absolute right-0 mt-1 w-48 bg-white border border-[#D4DCD5] rounded-lg shadow-lg py-1 z-30"
                       >
-                        {visibleActions.map((act) => (
-                          <button
-                            key={act.label}
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setOpenMenuKey(null);
-                              act.onClick(row);
-                            }}
-                            className={`w-full px-3.5 py-2.5 text-sm text-left cursor-pointer ${
-                              act.danger
-                                ? 'text-[#B91C1C] hover:bg-[#FEF2F2]'
-                                : 'text-[#18201B] hover:bg-[#F3F6F3]'
-                            }`}
-                          >
-                            {act.label}
-                          </button>
-                        ))}
+                        {visibleActions.map((act) => {
+                          const isDisabled = act.disabled ? act.disabled(row) : false;
+                          return (
+                            <button
+                              key={act.label}
+                              type="button"
+                              role="menuitem"
+                              disabled={isDisabled}
+                              title={isDisabled ? act.disabledTitle : undefined}
+                              onClick={() => {
+                                if (isDisabled) return;
+                                setOpenMenuKey(null);
+                                act.onClick(row);
+                              }}
+                              className={`w-full px-3.5 py-2.5 text-sm text-left ${
+                                isDisabled
+                                  ? 'text-[#9CA8A0] cursor-not-allowed'
+                                  : act.danger
+                                    ? 'text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer'
+                                    : 'text-[#18201B] hover:bg-[#F3F6F3] cursor-pointer'
+                              }`}
+                            >
+                              {act.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

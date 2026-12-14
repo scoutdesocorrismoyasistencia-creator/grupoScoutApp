@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type SiNo,
@@ -19,6 +22,7 @@ import {
   TextInput,
 } from '../components/ui/FormControls';
 import { Modal } from '../components/ui/Modal';
+import { OfflineDataBanner } from '../components/ui/OfflineDataBanner';
 
 function isAdminSistemaRole(rol?: string | null, rolNombre?: string | null): boolean {
   const r = (rol ?? '').trim().toLowerCase();
@@ -38,6 +42,8 @@ function formatSocioOptionLabel(s: SocioParaSelect): string {
 
 export const UsuariosPage: React.FC = () => {
   const { session, lists, refreshSession, t } = useAuth();
+  const { isOffline } = useOnlineStatus();
+  const usuariosSavedAt = useQuerySavedAt('listUsuarios', {});
   const [users, setUsers] = useState<UsuarioItem[]>(
     () => getCached<UsuarioItem[]>('listUsuarios', {}) ?? []
   );
@@ -151,6 +157,7 @@ export const UsuariosPage: React.FC = () => {
   }, []);
 
   const openNewUser = useCallback(() => {
+    if (isOffline) return;
     setEditingUser(null);
     setMail('');
     setNickname('');
@@ -162,7 +169,7 @@ export const UsuariosPage: React.FC = () => {
     setSaveError(null);
     setModalOpen(true);
     void loadSociosOptions();
-  }, [loadSociosOptions]);
+  }, [isOffline, loadSociosOptions]);
 
   const openEditUser = useCallback(
     (user: UsuarioItem) => {
@@ -206,7 +213,7 @@ export const UsuariosPage: React.FC = () => {
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSaveModal) return;
+    if (!canSaveModal || isOffline) return;
     setSaveError(null);
 
     const errs: Record<string, string> = {};
@@ -258,7 +265,7 @@ export const UsuariosPage: React.FC = () => {
   };
 
   const handleDeleteUser = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || isOffline) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -341,6 +348,8 @@ export const UsuariosPage: React.FC = () => {
           canCambiarRol &&
           !isOwnRow(r) &&
           !isRowLockedByAdmin(r),
+        disabled: () => isOffline,
+        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
         onClick: (r) => openEditUser(r),
       },
       {
@@ -349,6 +358,8 @@ export const UsuariosPage: React.FC = () => {
           (r.estado !== 'pendiente' || !canCambiarRol) &&
           !isRowLockedByAdmin(r) &&
           (isOwnRow(r) || canCambiarRol),
+        disabled: () => isOffline,
+        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
         onClick: (r) => openEditUser(r),
       },
       {
@@ -360,13 +371,15 @@ export const UsuariosPage: React.FC = () => {
         label: t('usuarios.accion.eliminar'),
         danger: true,
         visible: (r) => canEliminar && !isOwnRow(r) && !isRowLockedByAdmin(r),
+        disabled: () => isOffline,
+        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
         onClick: (r) => {
           setDeleteError(null);
           setDeleteTarget(r);
         },
       },
     ],
-    [canCambiarRol, canEliminar, isOwnRow, isRowLockedByAdmin, openEditUser, t]
+    [canCambiarRol, canEliminar, isOffline, isOwnRow, isRowLockedByAdmin, openEditUser, t]
   );
 
   return (
@@ -382,9 +395,10 @@ export const UsuariosPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={loading || refreshing}
+            disabled={isOffline || loading || refreshing}
+            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
             onClick={() => void fetchUsers(true, true)}
-            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`} />
             <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
@@ -393,8 +407,10 @@ export const UsuariosPage: React.FC = () => {
           {canAceptar && (
             <button
               type="button"
+              disabled={isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={openNewUser}
-              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>{t('usuarios.boton.agregar')}</span>
@@ -402,6 +418,8 @@ export const UsuariosPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <OfflineDataBanner savedAt={usuariosSavedAt} />
 
       {successMessage && (
         <SuccessBanner
@@ -454,8 +472,9 @@ export const UsuariosPage: React.FC = () => {
               <button
                 type="submit"
                 form="usuario-form"
-                disabled={saving}
-                className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+                disabled={saving || isOffline}
+                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
               >
                 {saving
                   ? t('mensajesGenerales.boton.guardando')
@@ -607,9 +626,10 @@ export const UsuariosPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={deleting}
+              disabled={deleting || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={() => void handleDeleteUser()}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {deleting
                 ? t('usuarios.eliminar.eliminando')

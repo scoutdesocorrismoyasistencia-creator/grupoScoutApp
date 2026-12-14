@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
 import {
   ApiError,
@@ -11,6 +12,7 @@ import { formatDateDisplay, resolveOptionName } from '../utils/format';
 import { DataTable, type TableColumn } from './ui/DataTable';
 import { ErrorBanner, FormField, TextInput } from './ui/FormControls';
 import { Modal } from './ui/Modal';
+import { OfflineDataBanner } from './ui/OfflineDataBanner';
 import { StatCards, type StatItem } from './ui/StatCards';
 
 interface AsistenciasSocioModalProps {
@@ -49,6 +51,14 @@ const AsistenciasSocioModalBody: React.FC<{
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [periodoError, setPeriodoError] = useState<string | null>(null);
+
+  const queryParams = useMemo(() => {
+    const p: Record<string, unknown> = { idSocio, rama };
+    if (desde) p.desde = desde;
+    if (hasta) p.hasta = hasta;
+    return p;
+  }, [idSocio, rama, desde, hasta]);
+  const savedAt = useQuerySavedAt('getAsistenciasSocio', queryParams);
 
   useEffect(() => {
     let cancelled = false;
@@ -186,6 +196,7 @@ const AsistenciasSocioModalBody: React.FC<{
 
   return (
     <div className="space-y-5">
+      <OfflineDataBanner savedAt={savedAt} />
       {data?.socio && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#55635A] bg-[#FAFBF9] border border-[#E5EAE5] rounded-lg px-3.5 py-2.5">
           <span>

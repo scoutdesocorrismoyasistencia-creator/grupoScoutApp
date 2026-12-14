@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Calendar, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type ActividadDetailResponse,
@@ -31,6 +34,7 @@ import {
 } from '../components/ui/FormControls';
 import { HistoricoModal } from '../components/ui/HistoricoModal';
 import { Modal } from '../components/ui/Modal';
+import { OfflineDataBanner } from '../components/ui/OfflineDataBanner';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
 import { AsistenciasSocioModal } from '../components/AsistenciasSocioModal';
 
@@ -45,6 +49,7 @@ interface AttendanceEditRow {
 
 export const AsistenciasPage: React.FC = () => {
   const { session, lists, t } = useAuth();
+  const { isOffline } = useOnlineStatus();
 
   const todasRamas = Boolean(session?.alcance.todasRamas);
   const unidadTodas = Boolean(session?.alcance.unidadTodas);
@@ -64,6 +69,15 @@ export const AsistenciasPage: React.FC = () => {
   const [hasta, setHasta] = useState<string>('');
   const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const activeFilterParams = useMemo(() => {
+    const p: Record<string, unknown> = { rama, unidad, activo: activos };
+    if (desde) p.desde = desde;
+    if (hasta) p.hasta = hasta;
+    return p;
+  }, [rama, unidad, activos, desde, hasta]);
+
+  const asistenciasSavedAt = useQuerySavedAt('listAsistencias', activeFilterParams);
 
   const [data, setData] = useState<ListAsistenciasResponse | null>(
     () =>
@@ -446,9 +460,16 @@ export const AsistenciasPage: React.FC = () => {
               items: cleanItems,
             };
 
-      await call<{ idActividad: string }>('saveAsistencia', payload);
+      const saved = await call<{ idActividad: string; queuedOffline?: boolean }>(
+        'saveAsistencia',
+        payload
+      );
       setModalOpen(false);
-      setSuccessMessage(t('asistencias.exito.guardada'));
+      setSuccessMessage(
+        saved?.queuedOffline
+          ? 'Asistencia guardada sin conexión. Quedó pendiente para sincronizarse cuando vuelva la señal.'
+          : t('asistencias.exito.guardada')
+      );
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.fields) setFieldErrors(err.fields);
@@ -545,7 +566,8 @@ export const AsistenciasPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={loading || refreshing}
+            disabled={loading || refreshing || isOffline}
+            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
             onClick={() => void fetchAsistencias(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -567,8 +589,10 @@ export const AsistenciasPage: React.FC = () => {
           {session?.permisos.asistencias.corregir && (
             <button
               type="button"
+              disabled={isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={openCorregirFecha}
-              className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-55 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Calendar className="w-4 h-4 text-[#55635A]" />
               <span>{t('asistencias.boton.corregir')}</span>
@@ -587,6 +611,8 @@ export const AsistenciasPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <OfflineDataBanner savedAt={asistenciasSavedAt} />
 
       {successMessage && (
         <SuccessBanner
@@ -757,7 +783,10 @@ export const AsistenciasPage: React.FC = () => {
                 saving ||
                 planillaLoading ||
                 actividadesLoading ||
-                (modo === 'corregir' && !selectedActividadId)
+                (modo === 'corregir' && (!selectedActividadId || isOffline))
+              }
+              title={
+                modo === 'corregir' && isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined
               }
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >

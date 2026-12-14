@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  AlertTriangle,
   CalendarCheck,
+  CheckCircle2,
   Contact,
   Download,
   Eye,
@@ -8,14 +10,21 @@ import {
   Layers,
   LogOut,
   Receipt,
+  RefreshCw,
   Settings,
   Shield,
   Users,
   Wallet,
+  WifiOff,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useOutbox } from '../hooks/useOutbox';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { clearSyncAlerts, syncOutbox } from '../services/offlineSync';
 import type { PageId } from '../types';
+import { OutboxReviewModal } from './OutboxReviewModal';
+import { Modal } from './ui/Modal';
 
 interface NavItem {
   id: PageId;
@@ -35,8 +44,24 @@ export const Layout: React.FC<LayoutProps> = ({
   onNavigate,
   children,
 }) => {
-  const { session, logout, previewActive, setPreviewActive, t } = useAuth();
+  const {
+    session,
+    logout,
+    confirmAndExecuteLogout,
+    isOfflineSession,
+    requestReauth,
+    previewActive,
+    setPreviewActive,
+    t,
+  } = useAuth();
   const { canInstall, promptInstall } = usePWAInstall();
+  const { isOffline } = useOnlineStatus();
+  const outbox = useOutbox();
+
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [logoutWarningOpen, setLogoutWarningOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
   if (!session) return null;
 
   const canVerFinanzas = Boolean(session.permisos.finanzas?.ver);
@@ -88,6 +113,71 @@ export const Layout: React.FC<LayoutProps> = ({
     },
   ];
   const navItems = allNavItems.filter((item) => item.visible);
+
+  const handleLogoutClick = () => {
+    if (outbox.totalCount > 0) {
+      setLogoutWarningOpen(true);
+      return;
+    }
+    logout();
+  };
+
+  const handleSyncBeforeLogout = async () => {
+    if (isOfflineSession || outbox.syncNeedsReauth) {
+      setLogoutWarningOpen(false);
+      requestReauth();
+      return;
+    }
+    const snap = await syncOutbox();
+    if (snap.totalCount === 0) {
+      setLogoutWarningOpen(false);
+    }
+  };
+
+  const handleDiscardAndLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await confirmAndExecuteLogout();
+      setLogoutWarningOpen(false);
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const syncableCount = outbox.pendingCount + outbox.errorCount;
+  const needsReauth = isOfflineSession || outbox.syncNeedsReauth;
+
+  const showStatusBar =
+    isOffline ||
+    outbox.totalCount > 0 ||
+    outbox.syncing ||
+    isOfflineSession ||
+    Boolean(outbox.lastSyncSummary);
+
+  const statusIsWarning =
+    isOffline || outbox.conflictCount > 0 || outbox.errorCount > 0 || (isOfflineSession && !isOffline);
+
+  let statusHeadline = '';
+  if (isOffline) {
+    if (outbox.totalCount > 0) {
+      statusHeadline =
+        outbox.conflictCount > 0
+          ? `Sin conexión · ${outbox.totalCount} planilla(s) de asistencia pendiente(s) de sincronizar · ${outbox.conflictCount} requieren revisión`
+          : `Sin conexión · ${outbox.totalCount} planilla(s) de asistencia pendiente(s) de sincronizar`;
+    } else {
+      statusHeadline = 'Sin conexión · solo visualización (asistencias nuevas habilitadas)';
+    }
+  } else if (outbox.syncing) {
+    statusHeadline = 'Sincronizando asistencias pendientes...';
+  } else if (outbox.conflictCount > 0) {
+    statusHeadline = `${syncableCount} pendiente(s) · ${outbox.conflictCount} requieren revisión`;
+  } else if (outbox.totalCount > 0) {
+    statusHeadline = `${outbox.totalCount} planilla(s) de asistencia pendiente(s) de sincronizar`;
+  } else if (isOfflineSession) {
+    statusHeadline = 'Conexión recuperada · iniciá sesión para guardar cambios o refrescar datos';
+  } else if (outbox.lastSyncSummary) {
+    statusHeadline = outbox.lastSyncSummary;
+  }
 
   return (
     <div className="min-h-screen bg-[#F6F7F5] flex flex-col md:flex-row">
@@ -144,7 +234,7 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
           <button
             type="button"
-            onClick={logout}
+            onClick={handleLogoutClick}
             className="w-full min-h-[42px] px-3 py-2 rounded-lg text-sm font-medium text-[#47544C] hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition-colors flex items-center gap-3 cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-4 h-4 shrink-0" />
@@ -179,7 +269,7 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
           <button
             type="button"
-            onClick={logout}
+            onClick={handleLogoutClick}
             className="min-h-[40px] px-2.5 text-xs font-medium text-[#47544C] hover:text-[#B91C1C] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -190,6 +280,80 @@ export const Layout: React.FC<LayoutProps> = ({
 
       {/* Main Content */}
       <main className="flex-1 md:pl-60 lg:pl-64 pb-24 md:pb-12">
+        {showStatusBar && (
+          <div
+            role="status"
+            className={`border-b px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm ${
+              statusIsWarning
+                ? 'bg-[#FFFBEB] border-[#FCD34D] text-[#92400E]'
+                : outbox.totalCount === 0 && outbox.lastSyncSummary
+                  ? 'bg-[#F0FDF4] border-[#BBF7D0] text-[#166534]'
+                  : 'bg-[#EFF5F1] border-[#C6DFCF] text-[#1B5E3F]'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-medium">
+              {isOffline ? (
+                <WifiOff className="w-4 h-4 shrink-0 text-[#D97706]" />
+              ) : outbox.conflictCount > 0 || outbox.errorCount > 0 ? (
+                <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
+              ) : outbox.syncing ? (
+                <RefreshCw className="w-4 h-4 shrink-0 animate-spin" />
+              ) : outbox.totalCount === 0 && outbox.lastSyncSummary ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#16A34A]" />
+              ) : (
+                <RefreshCw className="w-4 h-4 shrink-0" />
+              )}
+              <span>{statusHeadline}</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {outbox.totalCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setReviewModalOpen(true)}
+                  className="px-2.5 py-1 text-xs font-semibold bg-white border border-current/25 rounded hover:bg-black/5 transition-colors cursor-pointer"
+                >
+                  Revisar ({outbox.totalCount})
+                </button>
+              )}
+
+              {!isOffline && needsReauth && (
+                <button
+                  type="button"
+                  onClick={requestReauth}
+                  className="px-2.5 py-1 text-xs font-semibold bg-[#1B5E3F] text-white rounded hover:bg-[#14472F] transition-colors cursor-pointer"
+                >
+                  {syncableCount > 0 ? 'Iniciar sesión para sincronizar' : 'Iniciar sesión'}
+                </button>
+              )}
+
+              {!isOffline && !needsReauth && syncableCount > 0 && (
+                <button
+                  type="button"
+                  disabled={outbox.syncing}
+                  onClick={() => void syncOutbox()}
+                  className="px-2.5 py-1 text-xs font-semibold bg-[#1B5E3F] text-white rounded hover:bg-[#14472F] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {outbox.syncing ? 'Sincronizando...' : 'Sincronizar ahora'}
+                </button>
+              )}
+
+              {!isOffline &&
+                !isOfflineSession &&
+                outbox.totalCount === 0 &&
+                outbox.lastSyncSummary && (
+                  <button
+                    type="button"
+                    onClick={clearSyncAlerts}
+                    className="px-2.5 py-1 text-xs font-medium bg-white border border-[#BBF7D0] text-[#166534] rounded hover:bg-[#DCFCE7] transition-colors cursor-pointer"
+                  >
+                    Cerrar
+                  </button>
+                )}
+            </div>
+          </div>
+        )}
+
         {previewActive && session.permisos.configuracion.ver && (
           <div
             role="status"
@@ -248,6 +412,60 @@ export const Layout: React.FC<LayoutProps> = ({
           );
         })}
       </nav>
+
+      <OutboxReviewModal
+        open={reviewModalOpen}
+        onClose={() => setReviewModalOpen(false)}
+        onNavigateAsistencias={() => onNavigate('asistencias')}
+      />
+
+      <Modal
+        open={logoutWarningOpen}
+        onClose={() => !loggingOut && setLogoutWarningOpen(false)}
+        title="Asistencias pendientes de sincronizar"
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => setLogoutWarningOpen(false)}
+              className="min-h-[40px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
+            >
+              Cancelar
+            </button>
+            {!isOffline && syncableCount > 0 && (
+              <button
+                type="button"
+                disabled={loggingOut || outbox.syncing}
+                onClick={() => void handleSyncBeforeLogout()}
+                className="min-h-[40px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-md cursor-pointer"
+              >
+                {needsReauth
+                  ? 'Iniciar sesión para sincronizar'
+                  : outbox.syncing
+                    ? 'Sincronizando...'
+                    : 'Sincronizar ahora'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => void handleDiscardAndLogout()}
+              className="min-h-[40px] px-4 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-md cursor-pointer"
+            >
+              {loggingOut ? 'Cerrando...' : 'Cerrar sesión y descartar'}
+            </button>
+          </>
+        }
+      >
+        <div className="flex items-start gap-3 text-sm text-[#18201B]">
+          <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            Hay {outbox.totalCount} planilla(s) sin sincronizar. Si cerrás sesión se perderán. ¿Sincronizar ahora?
+          </p>
+        </div>
+      </Modal>
     </div>
   );
 };

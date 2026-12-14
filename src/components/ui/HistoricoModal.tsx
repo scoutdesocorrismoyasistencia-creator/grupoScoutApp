@@ -2,7 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCacheInvalidation } from '../../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../../services/networkStatus';
 import {
   ApiError,
   type HistoricoColumn,
@@ -13,6 +16,7 @@ import { formatDateDisplay } from '../../utils/format';
 import { DataTable, type TableColumn } from './DataTable';
 import { FormField, SelectInput, TextInput } from './FormControls';
 import { Modal } from './Modal';
+import { OfflineDataBanner } from './OfflineDataBanner';
 
 export interface HistoricoSocioOption {
   id: string;
@@ -47,6 +51,7 @@ const HistoricoModalBody: React.FC<{
   sociosOptions: HistoricoSocioOption[];
 }> = ({ modulo, rama, unidad, initialIdSocio, showSocioFilter, sociosOptions }) => {
   const { t } = useAuth();
+  const { isOffline } = useOnlineStatus();
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [idSocio, setIdSocio] = useState(initialIdSocio);
@@ -57,6 +62,17 @@ const HistoricoModalBody: React.FC<{
   const [data, setData] = useState<HistoricoResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const queryParams = useMemo(() => {
+    const filtros: Record<string, string> = {};
+    if (rama) filtros.rama = rama;
+    if (unidad) filtros.unidad = unidad;
+    if (idSocio) filtros.idSocio = idSocio;
+    if (desde) filtros.desde = desde;
+    if (hasta) filtros.hasta = hasta;
+    return { modulo, filtros };
+  }, [modulo, rama, unidad, idSocio, desde, hasta]);
+  const savedAt = useQuerySavedAt('getHistorico', queryParams);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +165,7 @@ const HistoricoModalBody: React.FC<{
 
   return (
     <div className="space-y-4">
+      <OfflineDataBanner savedAt={savedAt} />
       <div className="bg-[#FAFBF9] border border-[#DCE2DC] rounded-lg p-3.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
           <FormField label={t('mensajesGenerales.filtro.desde')} htmlFor="hist-desde">
@@ -205,7 +222,8 @@ const HistoricoModalBody: React.FC<{
 
             <button
               type="button"
-              disabled={loading}
+              disabled={loading || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={handleRefresh}
               className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >

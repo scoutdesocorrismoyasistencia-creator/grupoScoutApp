@@ -2,15 +2,21 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Phone, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import { ApiError, type FamiliaItem, type ListFamiliasResponse } from '../types';
 import { resolveOptionName } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
 import { SuccessBanner } from '../components/ui/FormControls';
+import { OfflineDataBanner } from '../components/ui/OfflineDataBanner';
 import { useSocioModals } from '../components/SocioModals';
 
 export const DatosFamiliasPage: React.FC = () => {
   const { lists, t } = useAuth();
+  const { isOffline } = useOnlineStatus();
+  const familiasSavedAt = useQuerySavedAt('listFamilias', {});
   const [items, setItems] = useState<FamiliaItem[]>(
     () => getCached<ListFamiliasResponse>('listFamilias', {})?.items ?? []
   );
@@ -358,7 +364,8 @@ export const DatosFamiliasPage: React.FC = () => {
 
         <button
           type="button"
-          disabled={loading || refreshing}
+          disabled={loading || refreshing || isOffline}
+          title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
           onClick={() => void fetchFamilias(true, true)}
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
         >
@@ -366,6 +373,8 @@ export const DatosFamiliasPage: React.FC = () => {
           <span>{refreshing ? 'Actualizando...' : 'Actualizar'}</span>
         </button>
       </div>
+
+      <OfflineDataBanner savedAt={familiasSavedAt} />
 
       {successMessage && (
         <SuccessBanner message={successMessage} onDismiss={dismissSuccess} />

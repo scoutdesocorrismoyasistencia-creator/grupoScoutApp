@@ -10,7 +10,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type CuotaAnualSocioItem,
@@ -27,6 +30,7 @@ import {
   TextInput,
 } from '../components/ui/FormControls';
 import { Modal } from '../components/ui/Modal';
+import { OfflineDataBanner } from '../components/ui/OfflineDataBanner';
 
 const MESES_CORTOS = [
   'Ene',
@@ -84,11 +88,16 @@ function sinAcentos(value: unknown): string {
 
 export const CuotasPage: React.FC = () => {
   const { session, lists } = useAuth();
+  const { isOffline } = useOnlineStatus();
   const canEdit = Boolean(session?.permisos?.finanzas?.editar);
   const currentYear = new Date().getFullYear();
 
   const [anio, setAnio] = useState<number>(currentYear);
   const [incluirAnulados, setIncluirAnulados] = useState(false);
+  const cuotasSavedAt = useQuerySavedAt('listCuotasAnual', {
+    anio,
+    incluirAnulados,
+  });
   const [ramaFilter, setRamaFilter] = useState('');
   const [estadoFilter, setEstadoFilter] = useState<
     'todos' | 'morosidad' | 'inscripcionPendiente'
@@ -253,6 +262,7 @@ export const CuotasPage: React.FC = () => {
   }, [data?.items, detailSocioId]);
 
   const openValoresModal = useCallback(async () => {
+    if (!canEdit || isOffline) return;
     setValoresError(null);
     setValoresFieldErrors({});
     setCuotaInput(
@@ -276,11 +286,11 @@ export const CuotasPage: React.FC = () => {
     } finally {
       setValoresLoading(false);
     }
-  }, [data?.valoresVigentes]);
+  }, [canEdit, data?.valoresVigentes, isOffline]);
 
   const handleSaveValores = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canEdit || isOffline) return;
     setValoresError(null);
 
     const parsedCuota = Number(cuotaInput.replace(',', '.'));
@@ -328,7 +338,7 @@ export const CuotasPage: React.FC = () => {
     socio: CuotaAnualSocioItem,
     nuevaBeca: string
   ) => {
-    if (!canEdit || nuevaBeca === socio.becaVigente) return;
+    if (!canEdit || isOffline || nuevaBeca === socio.becaVigente) return;
     setInlineError(null);
     setSavingRowId(socio.idSocio);
     try {
@@ -358,7 +368,7 @@ export const CuotasPage: React.FC = () => {
     socio: CuotaAnualSocioItem,
     nuevoEstado: string
   ) => {
-    if (!canEdit || nuevoEstado === socio.estadoInscripcion) return;
+    if (!canEdit || isOffline || nuevoEstado === socio.estadoInscripcion) return;
     setInscripcionError(null);
     setInscripcionFieldErrors({});
     setInscripcionFechaPago(todayISO());
@@ -367,7 +377,7 @@ export const CuotasPage: React.FC = () => {
 
   const handleConfirmInscripcion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inscripcionDraft || !canEdit) return;
+    if (!inscripcionDraft || !canEdit || isOffline) return;
     setInscripcionError(null);
     setInscripcionFieldErrors({});
 
@@ -406,7 +416,7 @@ export const CuotasPage: React.FC = () => {
   };
 
   const handleOpenCobroModal = (socio: CuotaAnualSocioItem, mes: number) => {
-    if (!canEdit) return;
+    if (!canEdit || isOffline) return;
     setCobroError(null);
     setCobroFieldErrors({});
     setCobroFechaPago(todayISO());
@@ -415,7 +425,7 @@ export const CuotasPage: React.FC = () => {
 
   const handleConfirmCobro = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cobroDraft || !canEdit) return;
+    if (!cobroDraft || !canEdit || isOffline) return;
     setCobroError(null);
     setCobroFieldErrors({});
 
@@ -453,7 +463,7 @@ export const CuotasPage: React.FC = () => {
   };
 
   const handleConfirmAnularCobro = async () => {
-    if (!anularTarget || !canEdit) return;
+    if (!anularTarget || !canEdit || isOffline) return;
     setAnularError(null);
     setAnulando(true);
     try {
@@ -489,9 +499,10 @@ export const CuotasPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={loading || refreshing}
+            disabled={isOffline || loading || refreshing}
+            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
             onClick={() => void fetchCuotas(true, true)}
-            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 text-[#55635A] ${refreshing ? 'animate-spin' : ''}`}
@@ -502,8 +513,10 @@ export const CuotasPage: React.FC = () => {
           {canEdit && (
             <button
               type="button"
+              disabled={isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={() => void openValoresModal()}
-              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Edit3 className="w-4 h-4" />
               <span>Actualizar montos</span>
@@ -511,6 +524,8 @@ export const CuotasPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <OfflineDataBanner savedAt={cuotasSavedAt} />
 
       {/* Valores vigentes summary */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -758,7 +773,8 @@ export const CuotasPage: React.FC = () => {
                           <select
                             aria-label={`Beca vigente de ${item.nombres}`}
                             value={item.becaVigente}
-                            disabled={!canEdit || rowDisabled}
+                            disabled={!canEdit || rowDisabled || isOffline}
+                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                             onChange={(e) =>
                               void handleChangeBeca(item, e.target.value)
                             }
@@ -776,7 +792,8 @@ export const CuotasPage: React.FC = () => {
                           <select
                             aria-label={`Inscripción de ${item.nombres}`}
                             value={item.estadoInscripcion}
-                            disabled={!canEdit || rowDisabled}
+                            disabled={!canEdit || rowDisabled || isOffline}
+                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                             onChange={(e) =>
                               handleStartInscripcionChange(item, e.target.value)
                             }
@@ -851,11 +868,16 @@ export const CuotasPage: React.FC = () => {
                                   <button
                                     key={mesNum}
                                     type="button"
+                                    disabled={isOffline}
                                     onClick={() =>
                                       handleOpenCobroModal(item, mesNum)
                                     }
-                                    title={`Registrar cobro de ${MESES_LARGOS[idx]} ${anio}${tieneAnulado ? ' (tiene cobro anulado)' : ''}`}
-                                    className={`px-1.5 py-1 rounded border flex flex-col items-center justify-center text-center min-h-[40px] transition-colors hover:border-[#1B5E3F] hover:bg-[#EFF5F1] hover:text-[#1B5E3F] cursor-pointer ${pendingClasses}`}
+                                    title={
+                                      isOffline
+                                        ? OFFLINE_DISABLED_TOOLTIP
+                                        : `Registrar cobro de ${MESES_LARGOS[idx]} ${anio}${tieneAnulado ? ' (tiene cobro anulado)' : ''}`
+                                    }
+                                    className={`px-1.5 py-1 rounded border flex flex-col items-center justify-center text-center min-h-[40px] transition-colors enabled:hover:border-[#1B5E3F] enabled:hover:bg-[#EFF5F1] enabled:hover:text-[#1B5E3F] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${pendingClasses}`}
                                   >
                                     <span className="text-[10px] font-semibold leading-tight">
                                       {mesLabel}
@@ -975,11 +997,12 @@ export const CuotasPage: React.FC = () => {
                       </label>
                       <select
                         value={item.becaVigente}
-                        disabled={!canEdit || rowDisabled}
+                        disabled={!canEdit || rowDisabled || isOffline}
+                        title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                         onChange={(e) =>
                           void handleChangeBeca(item, e.target.value)
                         }
-                        className="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded text-[#18201B] disabled:bg-[#F1F3F1]"
+                        className="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded text-[#18201B] disabled:bg-[#F1F3F1] disabled:cursor-not-allowed"
                       >
                         {becasForSelect.map((b) => (
                           <option key={b} value={b}>
@@ -995,11 +1018,12 @@ export const CuotasPage: React.FC = () => {
                       </label>
                       <select
                         value={item.estadoInscripcion}
-                        disabled={!canEdit || rowDisabled}
+                        disabled={!canEdit || rowDisabled || isOffline}
+                        title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                         onChange={(e) =>
                           handleStartInscripcionChange(item, e.target.value)
                         }
-                        className="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded text-[#18201B] disabled:bg-[#F1F3F1]"
+                        className="w-full min-h-[38px] px-2.5 py-1.5 text-xs bg-white border border-[#CBD3CC] rounded text-[#18201B] disabled:bg-[#F1F3F1] disabled:cursor-not-allowed"
                       >
                         {inscForSelect.map((est) => (
                           <option key={est} value={est}>
@@ -1063,8 +1087,10 @@ export const CuotasPage: React.FC = () => {
                           <button
                             key={mesNum}
                             type="button"
+                            disabled={isOffline}
+                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                             onClick={() => handleOpenCobroModal(item, mesNum)}
-                            className={`px-1.5 py-1.5 rounded border flex flex-col items-center justify-center text-center min-h-[42px] cursor-pointer ${pendingClasses}`}
+                            className={`px-1.5 py-1.5 rounded border flex flex-col items-center justify-center text-center min-h-[42px] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${pendingClasses}`}
                           >
                             <span className="text-[10px] font-semibold">
                               {mesLabel}
@@ -1125,8 +1151,9 @@ export const CuotasPage: React.FC = () => {
             <button
               type="submit"
               form="valores-vigentes-form"
-              disabled={valoresSaving || valoresLoading}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              disabled={valoresSaving || valoresLoading || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {valoresSaving ? 'Guardando...' : 'Guardar montos'}
             </button>
@@ -1209,8 +1236,9 @@ export const CuotasPage: React.FC = () => {
             <button
               type="submit"
               form="inscripcion-confirm-form"
-              disabled={inscripcionSaving}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              disabled={inscripcionSaving || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {inscripcionSaving ? 'Guardando...' : 'Confirmar'}
             </button>
@@ -1281,8 +1309,9 @@ export const CuotasPage: React.FC = () => {
             <button
               type="submit"
               form="cobro-mensual-form"
-              disabled={cobroSaving}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              disabled={cobroSaving || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {cobroSaving ? 'Registrando...' : 'Registrar cobro'}
             </button>
@@ -1469,11 +1498,13 @@ export const CuotasPage: React.FC = () => {
                               {cobro.estadoRegistro === 'Válido' ? (
                                 <button
                                   type="button"
+                                  disabled={isOffline}
+                                  title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                                   onClick={() => {
                                     setAnularError(null);
                                     setAnularTarget(cobro);
                                   }}
-                                  className="min-h-[32px] px-2.5 py-1 text-xs font-medium text-[#B91C1C] bg-white border border-[#FCA5A5] hover:bg-[#FEF2F2] rounded inline-flex items-center gap-1 cursor-pointer"
+                                  className="min-h-[32px] px-2.5 py-1 text-xs font-medium text-[#B91C1C] bg-white border border-[#FCA5A5] hover:bg-[#FEF2F2] disabled:opacity-50 disabled:cursor-not-allowed rounded inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <Ban className="w-3.5 h-3.5" />
                                   <span>Anular</span>
@@ -1512,9 +1543,10 @@ export const CuotasPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={anulando}
+              disabled={anulando || isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={() => void handleConfirmAnularCobro()}
-              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 text-white rounded-md cursor-pointer"
+              className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {anulando ? 'Anulando...' : 'Anular cobro'}
             </button>

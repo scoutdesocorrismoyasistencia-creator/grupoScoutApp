@@ -17,17 +17,20 @@ export interface ApiErrorPayload {
   code: ApiErrorCode;
   message: string;
   fields?: Record<string, string>;
+  isNetworkError?: boolean;
 }
 
 export class ApiError extends Error {
   code: ApiErrorCode;
   fields?: Record<string, string>;
+  isNetworkError: boolean;
 
   constructor(payload: ApiErrorPayload) {
     super(payload.message);
     this.name = 'ApiError';
     this.code = payload.code;
     this.fields = payload.fields;
+    this.isNetworkError = Boolean(payload.isNetworkError);
   }
 }
 

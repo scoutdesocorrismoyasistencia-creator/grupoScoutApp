@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, History, Plus, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
+import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
 import {
   ApiError,
   type DatosRamaDetailResponse,
@@ -40,6 +43,7 @@ import {
 } from '../components/ui/FormControls';
 import { HistoricoModal } from '../components/ui/HistoricoModal';
 import { Modal } from '../components/ui/Modal';
+import { OfflineDataBanner } from '../components/ui/OfflineDataBanner';
 import { StatCards, type StatItem } from '../components/ui/StatCards';
 import { SocioConsultaView } from '../components/SocioConsultaView';
 import {
@@ -54,6 +58,7 @@ import {
 
 export const DatosRamasPage: React.FC = () => {
   const { session, lists, configCampos, t } = useAuth();
+  const { isOffline } = useOnlineStatus();
   const datosUnidadCampos = useMemo(
     () => getCamposForTabla(configCampos, 'datosUnidad'),
     [configCampos]
@@ -92,6 +97,18 @@ export const DatosRamasPage: React.FC = () => {
   const [filterErrors, setFilterErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  const activeQueryParams = useMemo(() => {
+    const p: Record<string, unknown> = { rama, unidad, activo: activos };
+    if (desde) p.desde = desde;
+    if (hasta) p.hasta = hasta;
+    return p;
+  }, [rama, unidad, activos, desde, hasta]);
+
+  const activeTabSavedAt = useQuerySavedAt(
+    activeTab === 'datosUnidad' ? 'listDatosRama' : 'listEspecialidades',
+    activeQueryParams
+  );
 
   // Datos Unidad state
   const [unidadData, setUnidadData] = useState<ListDatosRamaResponse | null>(
@@ -297,43 +314,46 @@ export const DatosRamasPage: React.FC = () => {
   );
 
   // Open Datos Unidad 2-tab modal
-  const openDatosUnidadModal = useCallback(async (row: DatosRamaItem) => {
-    if (!row.id) return;
-    setDrModalOpen(true);
-    setDrLoading(true);
-    setDrError(null);
-    setDrSaveError(null);
-    setDrFieldErrors({});
-    setDrDetail(null);
-    setDrModalTab('edicion');
+  const openDatosUnidadModal = useCallback(
+    async (row: DatosRamaItem, initialModalTab: 'edicion' | 'consulta' = 'edicion') => {
+      if (!row.id) return;
+      setDrModalOpen(true);
+      setDrLoading(true);
+      setDrError(null);
+      setDrSaveError(null);
+      setDrFieldErrors({});
+      setDrDetail(null);
+      setDrModalTab(isOffline ? 'consulta' : initialModalTab);
 
-    try {
-      const res = await call<DatosRamaDetailResponse>('getDatosRama', { id: row.id });
-      setDrDetail(res);
-      const reg = res.registro;
-      setDrForm({
-        fechaIngreso: reg.fechaIngreso || '',
-        numeroPertenencia: reg.numeroPertenencia || '',
-        jerarquia: reg.jerarquia || '',
-        patrulla: reg.patrulla || '',
-        promesa: reg.promesa || 'No',
-        progresion: reg.progresion || '',
-        lealtad: reg.lealtad || 'No',
-        investidura: reg.investidura || 'No',
-        legajo: reg.legajo || '',
-      });
-      setDrExtras(buildExtrasInitialState(datosUnidadCampos, reg.extras));
-    } catch (err) {
-      setDrError(
-        err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del registro.'
-      );
-    } finally {
-      setDrLoading(false);
-    }
-  }, [datosUnidadCampos]);
+      try {
+        const res = await call<DatosRamaDetailResponse>('getDatosRama', { id: row.id });
+        setDrDetail(res);
+        const reg = res.registro;
+        setDrForm({
+          fechaIngreso: reg.fechaIngreso || '',
+          numeroPertenencia: reg.numeroPertenencia || '',
+          jerarquia: reg.jerarquia || '',
+          patrulla: reg.patrulla || '',
+          promesa: reg.promesa || 'No',
+          progresion: reg.progresion || '',
+          lealtad: reg.lealtad || 'No',
+          investidura: reg.investidura || 'No',
+          legajo: reg.legajo || '',
+        });
+        setDrExtras(buildExtrasInitialState(datosUnidadCampos, reg.extras));
+      } catch (err) {
+        setDrError(
+          err instanceof ApiError ? err.message : 'No se pudo cargar el detalle del registro.'
+        );
+      } finally {
+        setDrLoading(false);
+      }
+    },
+    [datosUnidadCampos, isOffline]
+  );
 
   const canEditModal = Boolean(
-    drDetail && (drDetail.editable ?? drDetail.registro.editable)
+    !isOffline && drDetail && (drDetail.editable ?? drDetail.registro.editable)
   );
 
   const handleSaveDatosRama = async (e: React.FormEvent) => {
@@ -391,7 +411,7 @@ export const DatosRamasPage: React.FC = () => {
       setEspSaveError(null);
       setEspFieldErrors({});
 
-      const isReadOnly = Boolean(existing && !existing.editable);
+      const isReadOnly = isOffline || Boolean(existing && !existing.editable);
 
       if (existing) {
         setEspEditingId(existing.id);
@@ -451,7 +471,7 @@ export const DatosRamasPage: React.FC = () => {
         }
       }
     },
-    [lists, rama, unidad, espCampos]
+    [lists, rama, unidad, espCampos, isOffline]
   );
 
   const handleSaveEspecialidad = async (e: React.FormEvent) => {
@@ -648,15 +668,17 @@ export const DatosRamasPage: React.FC = () => {
       {
         label: t('datosRamas.unidad.accionEditar'),
         visible: (r) => Boolean(r.id) && r.editable,
-        onClick: (r) => void openDatosUnidadModal(r),
+        disabled: () => isOffline,
+        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
+        onClick: (r) => void openDatosUnidadModal(r, 'edicion'),
       },
       {
         label: t('datosRamas.unidad.accionConsultar'),
-        visible: (r) => Boolean(r.id) && !r.editable,
-        onClick: (r) => void openDatosUnidadModal(r),
+        visible: (r) => Boolean(r.id) && (!r.editable || isOffline),
+        onClick: (r) => void openDatosUnidadModal(r, 'consulta'),
       },
     ],
-    [openDatosUnidadModal, t]
+    [isOffline, openDatosUnidadModal, t]
   );
 
   const espColumns: TableColumn<EspecialidadItem>[] = useMemo(
@@ -693,15 +715,17 @@ export const DatosRamasPage: React.FC = () => {
       {
         label: t('datosRamas.esp.accionEditar'),
         visible: (r) => r.editable,
+        disabled: () => isOffline,
+        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
         onClick: (r) => void openEspecialidadModal(r),
       },
       {
         label: t('datosRamas.esp.accionDetalle'),
-        visible: (r) => !r.editable,
+        visible: (r) => !r.editable || isOffline,
         onClick: (r) => void openEspecialidadModal(r),
       },
     ],
-    [openEspecialidadModal, t]
+    [isOffline, openEspecialidadModal, t]
   );
 
   // Modal dependent dropdowns for Datos Unidad edit
@@ -740,9 +764,11 @@ export const DatosRamasPage: React.FC = () => {
           <button
             type="button"
             disabled={
+              isOffline ||
               refreshing ||
               (activeTab === 'datosUnidad' ? unidadLoading : espLoading)
             }
+            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
             onClick={() => void fetchTabData(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -764,8 +790,10 @@ export const DatosRamasPage: React.FC = () => {
           {activeTab === 'especialidades' && session?.permisos.especialidades.otorgar && (
             <button
               type="button"
+              disabled={isOffline}
+              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
               onClick={() => void openEspecialidadModal()}
-              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
+              className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-55 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>{t('datosRamas.boton.otorgarEsp')}</span>
@@ -773,6 +801,8 @@ export const DatosRamasPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <OfflineDataBanner savedAt={activeTabSavedAt} />
 
       {/* Tabs */}
       <div
@@ -989,7 +1019,8 @@ export const DatosRamasPage: React.FC = () => {
               <button
                 type="submit"
                 form="datos-rama-form"
-                disabled={drSaving}
+                disabled={drSaving || isOffline}
+                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                 className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
               >
                 {drSaving
@@ -1336,7 +1367,8 @@ export const DatosRamasPage: React.FC = () => {
               <button
                 type="submit"
                 form="especialidad-form"
-                disabled={espSaving || espSociosLoading}
+                disabled={espSaving || espSociosLoading || isOffline}
+                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
                 className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
               >
                 {espSaving

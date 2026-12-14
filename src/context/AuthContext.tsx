@@ -9,13 +9,30 @@ import React, {
 } from 'react';
 import {
   bindCacheMap,
+  buildCacheKey,
   call,
   clearApiCache,
+  clearQuerySavedAtMap,
   registerNoAuthHandler,
   setAuthToken,
   setCached,
 } from '../services/api';
+import { recordQuerySavedAt } from '../services/apiCore';
 import { syncMockContext } from '../services/mockDb';
+import { isAppOnline } from '../services/networkStatus';
+import {
+  clearAllOfflineDb,
+  clearQueriesStore,
+  getOfflineAuthSnapshot,
+  getQueryRecord,
+  isOfflineAuthSnapshotValid,
+  saveOfflineAuthSnapshot,
+} from '../services/offlineDb';
+import {
+  refreshOutboxSnapshot,
+  resetOutboxMemoryState,
+  syncOutbox,
+} from '../services/offlineSync';
 import {
   ApiError,
   type BootstrapResponse,
@@ -39,9 +56,15 @@ interface AuthContextValue {
   draftEdits: Record<string, string>;
   previewActive: boolean;
   loading: boolean;
+  initializingOffline: boolean;
+  isOfflineSession: boolean;
+  offlineSnapshotAt: number | null;
   authError: string | null;
   loginWithToken: (idToken: string) => Promise<void>;
+  enterOfflineSession: () => Promise<boolean>;
+  requestReauth: () => void;
   logout: () => void;
+  confirmAndExecuteLogout: () => Promise<void>;
   refreshSession: () => Promise<void>;
   refreshConfig: () => Promise<void>;
   consumeBootstrapInicio: () => InicioData | null;
@@ -150,6 +173,9 @@ function normalizeSession(raw: Session): Session {
   };
 }
 
+const OFFLINE_EXPIRED_MESSAGE =
+  'Tu sesión sin conexión venció (pasaron más de 7 días desde tu último ingreso en línea). Conectate a internet para volver a iniciar sesión.';
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const cacheMapRef = useRef<Map<string, unknown> | null>(null);
   if (cacheMapRef.current === null) {
@@ -166,6 +192,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
   const [previewActive, setPreviewActiveState] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [initializingOffline, setInitializingOffline] = useState(() => !isAppOnline());
+  const [isOfflineSession, setIsOfflineSession] = useState(false);
+  const [offlineSnapshotAt, setOfflineSnapshotAt] = useState<number | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const clearSessionState = useCallback((errorMessage: string | null = null) => {
@@ -179,8 +208,64 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setConfigCampos([]);
     setDraftEdits({});
     setPreviewActiveState(false);
+    setIsOfflineSession(false);
     setAuthError(errorMessage);
   }, []);
+
+  const hydrateFromOfflineSnapshot = useCallback(async (): Promise<'ok' | 'expired' | 'missing'> => {
+    const snap = await getOfflineAuthSnapshot();
+    if (!snap) return 'missing';
+    if (!isOfflineAuthSnapshotValid(snap)) return 'expired';
+
+    const sess = normalizeSession(snap.session);
+    const lst = snap.lists ?? null;
+    const cfg = snap.config ?? { textos: {}, campos: [] };
+
+    syncMockContext(sess, lst);
+    setAuthToken(null);
+
+    const inicioKey = buildCacheKey('getInicio', {});
+    const cachedInicio = await getQueryRecord<InicioData>(inicioKey);
+    if (cachedInicio?.response) {
+      setCached('getInicio', {}, cachedInicio.response, false);
+      recordQuerySavedAt(inicioKey, cachedInicio.savedAt);
+      bootstrapInicioRef.current = cachedInicio.response;
+    } else {
+      bootstrapInicioRef.current = null;
+    }
+
+    setConfigTextos(cfg.textos ?? {});
+    setConfigCampos(Array.isArray(cfg.campos) ? cfg.campos : []);
+    setDraftEdits({});
+    setPreviewActiveState(false);
+    setLists(lst);
+    setOfflineSnapshotAt(snap.lastOnlineAuthAt);
+    setIsOfflineSession(true);
+    setAuthError(null);
+    setSession(sess);
+    void refreshOutboxSnapshot();
+    return 'ok';
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const initOffline = async () => {
+      await refreshOutboxSnapshot();
+      if (!isAppOnline()) {
+        const result = await hydrateFromOfflineSnapshot();
+        if (active && result === 'expired') {
+          setAuthError(OFFLINE_EXPIRED_MESSAGE);
+        }
+      }
+      if (active) {
+        setInitializingOffline(false);
+      }
+    };
+    void initOffline();
+    return () => {
+      active = false;
+    };
+  }, [hydrateFromOfflineSnapshot]);
 
   const loadPostAuth = useCallback(async () => {
     const boot = await call<BootstrapResponse>('getBootstrap', {});
@@ -189,9 +274,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (sess.estado === 'activo') {
       const cfg = boot.config ?? { textos: {}, campos: [] };
       const lst = boot.lists ?? null;
+      const now = Date.now();
+
+      const prevSnap = await getOfflineAuthSnapshot();
+      if (
+        prevSnap?.session?.mail &&
+        prevSnap.session.mail.toLowerCase() !== sess.mail.toLowerCase()
+      ) {
+        await clearQueriesStore();
+        clearQuerySavedAtMap();
+      }
+
+      await saveOfflineAuthSnapshot({
+        session: sess,
+        lists: lst,
+        config: cfg,
+        lastOnlineAuthAt: now,
+      });
+
       syncMockContext(sess, lst);
       if (boot.inicio) {
-        setCached('getInicio', {}, boot.inicio);
+        setCached('getInicio', {}, boot.inicio, true);
         bootstrapInicioRef.current = boot.inicio;
       } else {
         bootstrapInicioRef.current = null;
@@ -201,7 +304,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDraftEdits({});
       setPreviewActiveState(false);
       setLists(lst);
+      setOfflineSnapshotAt(now);
+      setIsOfflineSession(false);
       setSession(sess);
+
+      const snap = await refreshOutboxSnapshot();
+      if (snap.pendingCount + snap.errorCount > 0) {
+        void syncOutbox();
+      }
     } else {
       bootstrapInicioRef.current = null;
       syncMockContext(null, null);
@@ -210,6 +320,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setDraftEdits({});
       setPreviewActiveState(false);
       setLists(null);
+      setIsOfflineSession(false);
       setSession(sess);
     }
   }, []);
@@ -234,6 +345,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setDraftEdits({});
         setPreviewActiveState(false);
         setLists(null);
+        setIsOfflineSession(false);
 
         if (err instanceof ApiError) {
           if (err.code === 'NO_AUTH') {
@@ -262,10 +374,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [loadPostAuth]
   );
 
-  const logout = useCallback(() => {
+  const enterOfflineSession = useCallback(async (): Promise<boolean> => {
+    setLoading(true);
+    try {
+      const result = await hydrateFromOfflineSnapshot();
+      if (result === 'ok') return true;
+      if (result === 'expired') {
+        setAuthError(OFFLINE_EXPIRED_MESSAGE);
+      } else {
+        setAuthError(
+          'No hay una sesión previa guardada en este dispositivo. Conectate a internet para iniciar sesión.'
+        );
+      }
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, [hydrateFromOfflineSnapshot]);
+
+  const requestReauth = useCallback(() => {
     clearSessionState(null);
     window.google?.accounts?.id?.disableAutoSelect?.();
   }, [clearSessionState]);
+
+  const confirmAndExecuteLogout = useCallback(async () => {
+    clearSessionState(null);
+    setOfflineSnapshotAt(null);
+    clearQuerySavedAtMap();
+    resetOutboxMemoryState();
+    await clearAllOfflineDb();
+    window.google?.accounts?.id?.disableAutoSelect?.();
+  }, [clearSessionState]);
+
+  const logout = useCallback(() => {
+    void confirmAndExecuteLogout();
+  }, [confirmAndExecuteLogout]);
 
   const refreshSession = useCallback(async () => {
     const rawSess = await call<Session>('getSession', {});
@@ -287,6 +430,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const cfg = await call<ConfigResponse>('getConfig', {});
     setConfigTextos(cfg?.textos ?? {});
     setConfigCampos(Array.isArray(cfg?.campos) ? cfg.campos : []);
+    const existing = await getOfflineAuthSnapshot();
+    if (existing) {
+      await saveOfflineAuthSnapshot({
+        session: existing.session,
+        lists: existing.lists,
+        config: cfg,
+        lastOnlineAuthAt: existing.lastOnlineAuthAt,
+      });
+    }
   }, []);
 
   const consumeBootstrapInicio = useCallback((): InicioData | null => {
@@ -362,6 +514,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => registerNoAuthHandler(null);
   }, [clearSessionState]);
 
+  useEffect(() => {
+    const handleOnline = () => {
+      if (session?.estado === 'activo') {
+        void syncOutbox();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [session?.estado]);
+
   const effectiveTextos = useMemo(() => {
     if (!previewActive || !session?.permisos.configuracion.ver) {
       return configTextos;
@@ -395,9 +559,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         draftEdits,
         previewActive,
         loading,
+        initializingOffline,
+        isOfflineSession,
+        offlineSnapshotAt,
         authError,
         loginWithToken,
+        enterOfflineSession,
+        requestReauth,
         logout,
+        confirmAndExecuteLogout,
         refreshSession,
         refreshConfig,
         consumeBootstrapInicio,
