@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type ResponsableRecord,
@@ -76,7 +79,12 @@ export function useSocioModals({
   readOnly = false,
 }: UseSocioModalsOptions = {}) {
   const { session, lists, configCampos, t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const sociosCampos = useMemo(
     () => getCamposForTabla(configCampos, 'socios'),
     [configCampos]
@@ -157,7 +165,7 @@ export function useSocioModals({
   });
 
   const openNewForm = useCallback(() => {
-    if (isOffline) return;
+    if (isReadOnly) return;
     const defaultRama = lists?.ramas[0] ?? 'Lobatos';
     const defaultUnidades = lists
       ? getUnidadesForSocioForm(lists, defaultRama, 'Beneficiario')
@@ -170,10 +178,10 @@ export function useSocioModals({
     setFieldErrors({});
     setFormError(null);
     setFormOpen(true);
-  }, [isOffline, lists, sociosCampos]);
+  }, [isReadOnly, lists, sociosCampos]);
 
   const openEditFromDetail = useCallback(() => {
-    if (!detailData || readOnly || detailData.editable !== true || isOffline) return;
+    if (!detailData || readOnly || detailData.editable !== true || isReadOnly) return;
     const pos = detailData.socio.posicion;
     const isAdultOrDir = isAdultoODirigentePos(pos);
     const isBenef = pos === 'Beneficiario';
@@ -209,7 +217,7 @@ export function useSocioModals({
     setFormError(null);
     setDetailOpen(false);
     setFormOpen(true);
-  }, [detailData, isOffline, lists, readOnly, sociosCampos]);
+  }, [detailData, isReadOnly, lists, readOnly, sociosCampos]);
 
   const availableUnidades = useMemo(() => {
     if (!lists) return [];
@@ -503,8 +511,8 @@ export function useSocioModals({
             {canEditDetail && (
               <button
                 type="button"
-                disabled={isOffline}
-                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                disabled={isReadOnly}
+                title={disabledTooltip}
                 onClick={openEditFromDetail}
                 className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-55 disabled:cursor-not-allowed text-white rounded-md inline-flex items-center gap-2 cursor-pointer"
               >
@@ -554,8 +562,8 @@ export function useSocioModals({
             <button
               type="submit"
               form="socio-form"
-              disabled={saving || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={saving || isReadOnly}
+              title={disabledTooltip}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >
               {saving ? t('mensajesGenerales.boton.guardando') : t('socios.form.botonGuardar')}

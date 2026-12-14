@@ -1,11 +1,29 @@
 import { useSyncExternalStore } from 'react';
-import { isAppOnline, subscribeNetworkStatus } from '../services/networkStatus';
+import {
+  isAppOnline,
+  isOfflineSessionMode,
+  subscribeNetworkStatus,
+} from '../services/networkStatus';
 
-export function useOnlineStatus(): { isOnline: boolean; isOffline: boolean } {
+export function useOnlineStatus(): {
+  isOnline: boolean;
+  isOffline: boolean;
+  isReadOnly: boolean;
+} {
   const isOnline = useSyncExternalStore(
     subscribeNetworkStatus,
     isAppOnline,
     () => true
   );
-  return { isOnline, isOffline: !isOnline };
+  const offlineSession = useSyncExternalStore(
+    subscribeNetworkStatus,
+    isOfflineSessionMode,
+    () => false
+  );
+  const isOffline = !isOnline;
+  return {
+    isOnline,
+    isOffline,
+    isReadOnly: isOffline || offlineSession,
+  };
 }

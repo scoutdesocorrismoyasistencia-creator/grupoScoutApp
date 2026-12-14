@@ -44,12 +44,44 @@ export interface OutboxAttendanceItem {
   errorMessage?: string;
 }
 
+export interface OfflineMinimalSession {
+  nombres: string;
+  nickname: string;
+  rol: string;
+  rolNombre: string;
+  alcance: Session['alcance'];
+  permisos: Session['permisos'];
+}
+
 export interface OfflineAuthSnapshot {
   id: 'auth_snapshot';
-  session: Session;
+  session: OfflineMinimalSession;
   lists: ListsData | null;
   config: ConfigResponse;
   lastOnlineAuthAt: number;
+  accountDigest?: string;
+}
+
+export async function computeAccountDigest(mail: string): Promise<string> {
+  const normalized = mail.trim().toLowerCase();
+  if (!normalized) return '';
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+      const data = new TextEncoder().encode(normalized);
+      const buf = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+  } catch {
+    // Fallback to deterministic non-reversible hash
+  }
+  let hash = 2166136261;
+  for (let i = 0; i < normalized.length; i++) {
+    hash ^= normalized.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `h${(hash >>> 0).toString(16)}`;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -276,19 +308,41 @@ export async function getOfflineAuthSnapshot(): Promise<OfflineAuthSnapshot | nu
 }
 
 export async function saveOfflineAuthSnapshot(params: {
-  session: Session;
+  session: Pick<Session, 'nombres' | 'nickname' | 'rol' | 'rolNombre' | 'alcance' | 'permisos'> & {
+    mail?: string;
+  };
   lists: ListsData | null;
   config: ConfigResponse;
   lastOnlineAuthAt?: number;
+  accountDigest?: string;
 }): Promise<void> {
   if (!isIndexedDbAvailable()) return;
   try {
+    const digest =
+      params.accountDigest ??
+      (params.session.mail ? await computeAccountDigest(params.session.mail) : undefined);
+
+    const minimalSession: OfflineMinimalSession = {
+      nombres: params.session.nombres ?? '',
+      nickname: params.session.nickname ?? '',
+      rol: params.session.rol ?? '',
+      rolNombre: params.session.rolNombre ?? '',
+      alcance: {
+        rama: params.session.alcance?.rama ?? '',
+        unidad: params.session.alcance?.unidad ?? '',
+        todasRamas: Boolean(params.session.alcance?.todasRamas),
+        unidadTodas: Boolean(params.session.alcance?.unidadTodas),
+      },
+      permisos: params.session.permisos,
+    };
+
     const snapshot: OfflineAuthSnapshot = {
       id: AUTH_SNAPSHOT_ID,
-      session: params.session,
+      session: minimalSession,
       lists: params.lists,
       config: params.config,
       lastOnlineAuthAt: params.lastOnlineAuthAt ?? Date.now(),
+      ...(digest ? { accountDigest: digest } : {}),
     };
     await runTx(STORE_META, 'readwrite', (tx) =>
       tx.objectStore(STORE_META).put(snapshot)
@@ -302,8 +356,9 @@ export function isOfflineAuthSnapshotValid(
   snapshot: OfflineAuthSnapshot | null,
   now: number = Date.now()
 ): boolean {
-  if (!snapshot) return false;
-  if (snapshot.session?.estado !== 'activo') return false;
+  if (!snapshot || !snapshot.session) return false;
+  const legacyEstado = (snapshot.session as { estado?: string }).estado;
+  if (legacyEstado && legacyEstado !== 'activo') return false;
   if (typeof snapshot.lastOnlineAuthAt !== 'number') return false;
   return now - snapshot.lastOnlineAuthAt <= OFFLINE_MAX_AGE_MS;
 }

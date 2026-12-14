@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type ActividadDetailResponse,
@@ -49,7 +52,12 @@ interface AttendanceEditRow {
 
 export const AsistenciasPage: React.FC = () => {
   const { session, lists, t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
 
   const todasRamas = Boolean(session?.alcance.todasRamas);
   const unidadTodas = Boolean(session?.alcance.unidadTodas);
@@ -566,8 +574,8 @@ export const AsistenciasPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={loading || refreshing || isOffline}
-            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+            disabled={loading || refreshing || isReadOnly}
+            title={disabledTooltip}
             onClick={() => void fetchAsistencias(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -589,8 +597,8 @@ export const AsistenciasPage: React.FC = () => {
           {session?.permisos.asistencias.corregir && (
             <button
               type="button"
-              disabled={isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={isReadOnly}
+              title={disabledTooltip}
               onClick={openCorregirFecha}
               className="min-h-[42px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-55 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
@@ -783,11 +791,9 @@ export const AsistenciasPage: React.FC = () => {
                 saving ||
                 planillaLoading ||
                 actividadesLoading ||
-                (modo === 'corregir' && (!selectedActividadId || isOffline))
+                (modo === 'corregir' && (!selectedActividadId || isReadOnly))
               }
-              title={
-                modo === 'corregir' && isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined
-              }
+              title={modo === 'corregir' ? disabledTooltip : undefined}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 text-white rounded-md cursor-pointer"
             >
               {saving

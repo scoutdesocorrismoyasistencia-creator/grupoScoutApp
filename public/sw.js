@@ -23,13 +23,13 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => {
-        const urls = PRECACHE_URLS.map((u) => resolveFromScope(u));
-        return cache.addAll(urls);
-      })
-      .catch(() => {
-        // Evita bloquear la instalación si algún archivo opcional falla en dev
-      })
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_URLS.map((relPath) =>
+            cache.add(resolveFromScope(relPath)).catch(() => undefined)
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -92,24 +92,24 @@ self.addEventListener('fetch', (event) => {
 
   if (isNavigationOrIndex) {
     event.respondWith(
-      fetch(event.request)
-        .then(async (networkResponse) => {
+      caches.open(CACHE_NAME).then(async (cache) => {
+        try {
+          const networkResponse = await fetch(event.request);
           if (networkResponse && networkResponse.ok) {
-            const cache = await caches.open(CACHE_NAME);
             await cache.put(event.request, networkResponse.clone());
             await cache.put(indexHref, networkResponse.clone());
+            return networkResponse;
           }
-          return networkResponse;
-        })
-        .catch(async () => {
-          const cache = await caches.open(CACHE_NAME);
-          return (
-            (await cache.match(event.request)) ||
-            (await cache.match(indexHref)) ||
-            (await cache.match(scopeRootHref)) ||
-            Response.error()
-          );
-        })
+        } catch {
+          // Offline or network failure: serve cached shell
+        }
+        return (
+          (await cache.match(event.request, { ignoreSearch: true })) ||
+          (await cache.match(indexHref)) ||
+          (await cache.match(scopeRootHref)) ||
+          Response.error()
+        );
+      })
     );
     return;
   }

@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../../services/networkStatus';
 import {
   ApiError,
   type HistoricoColumn,
@@ -51,7 +54,12 @@ const HistoricoModalBody: React.FC<{
   sociosOptions: HistoricoSocioOption[];
 }> = ({ modulo, rama, unidad, initialIdSocio, showSocioFilter, sociosOptions }) => {
   const { t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const [desde, setDesde] = useState('');
   const [hasta, setHasta] = useState('');
   const [idSocio, setIdSocio] = useState(initialIdSocio);
@@ -222,8 +230,8 @@ const HistoricoModalBody: React.FC<{
 
             <button
               type="button"
-              disabled={loading || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={loading || isReadOnly}
+              title={disabledTooltip}
               onClick={handleRefresh}
               className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >

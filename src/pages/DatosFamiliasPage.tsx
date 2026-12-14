@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import { ApiError, type FamiliaItem, type ListFamiliasResponse } from '../types';
 import { resolveOptionName } from '../utils/format';
 import { DataTable, type RowAction, type TableColumn } from '../components/ui/DataTable';
@@ -15,7 +18,12 @@ import { useSocioModals } from '../components/SocioModals';
 
 export const DatosFamiliasPage: React.FC = () => {
   const { lists, t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const familiasSavedAt = useQuerySavedAt('listFamilias', {});
   const [items, setItems] = useState<FamiliaItem[]>(
     () => getCached<ListFamiliasResponse>('listFamilias', {})?.items ?? []
@@ -364,8 +372,8 @@ export const DatosFamiliasPage: React.FC = () => {
 
         <button
           type="button"
-          disabled={loading || refreshing || isOffline}
-          title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+          disabled={loading || refreshing || isReadOnly}
+          title={disabledTooltip}
           onClick={() => void fetchFamilias(true, true)}
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
         >

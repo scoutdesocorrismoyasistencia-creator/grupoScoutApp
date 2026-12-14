@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type ListSociosResponse,
@@ -30,7 +33,12 @@ export const SociosPage: React.FC<SociosPageProps> = ({
   onConsumeInitialSocio,
 }) => {
   const { session, lists, configCampos, t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const sociosSavedAt = useQuerySavedAt('listSocios', {});
   const [data, setData] = useState<ListSociosResponse | null>(
     () => getCached<ListSociosResponse>('listSocios', {}) ?? null
@@ -220,8 +228,8 @@ export const SociosPage: React.FC<SociosPageProps> = ({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={loading || refreshing || isOffline}
-            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+            disabled={loading || refreshing || isReadOnly}
+            title={disabledTooltip}
             onClick={() => void fetchSocios(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -245,8 +253,8 @@ export const SociosPage: React.FC<SociosPageProps> = ({
           {session?.permisos.socios.crear && (
             <button
               type="button"
-              disabled={isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={isReadOnly}
+              title={disabledTooltip}
               onClick={openNewForm}
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-55 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >

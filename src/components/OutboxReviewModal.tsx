@@ -12,6 +12,7 @@ import { useOutbox } from '../hooks/useOutbox';
 import {
   OFFLINE_CONFLICT_MESSAGE,
   OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
 } from '../services/networkStatus';
 import { discardOutboxItem, syncOutbox } from '../services/offlineSync';
 import { formatDateDisplay, resolveOptionName } from '../utils/format';
@@ -28,8 +29,8 @@ export const OutboxReviewModal: React.FC<OutboxReviewModalProps> = ({
   onClose,
   onNavigateAsistencias,
 }) => {
-  const { lists, isOfflineSession, requestReauth } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { lists, isOfflineSession, openReauthModal, requestReauth } = useAuth();
+  const { isOffline, isReadOnly } = useOnlineStatus();
   const outbox = useOutbox();
   const [confirmDiscardId, setConfirmDiscardId] = useState<string | null>(null);
   const [discardingId, setDiscardingId] = useState<string | null>(null);
@@ -72,7 +73,11 @@ export const OutboxReviewModal: React.FC<OutboxReviewModalProps> = ({
               type="button"
               onClick={() => {
                 onClose();
-                requestReauth();
+                if (isOfflineSession) {
+                  openReauthModal();
+                } else {
+                  requestReauth();
+                }
               }}
               className="min-h-[40px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] text-white rounded-md cursor-pointer"
             >
@@ -82,8 +87,14 @@ export const OutboxReviewModal: React.FC<OutboxReviewModalProps> = ({
           {canSyncItems && !needsReauth && (
             <button
               type="button"
-              disabled={isOffline || outbox.syncing}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={isReadOnly || outbox.syncing}
+              title={
+                isReadOnly
+                  ? isOffline
+                    ? OFFLINE_DISABLED_TOOLTIP
+                    : REAUTH_DISABLED_TOOLTIP
+                  : undefined
+              }
               onClick={() => void syncOutbox()}
               className="min-h-[40px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-55 text-white rounded-md inline-flex items-center gap-2 cursor-pointer"
             >

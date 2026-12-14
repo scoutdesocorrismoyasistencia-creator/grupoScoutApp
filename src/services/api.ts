@@ -4,6 +4,7 @@ import {
   buildCacheKey,
   CACHEABLE_ACTIONS,
   FULL_CLEAR_ACTIONS,
+  getAuthToken,
   getGlobalClearEpoch,
   inFlightRequests,
   INVALIDATION_MAP,
@@ -18,6 +19,7 @@ import {
 } from './apiCore';
 import {
   isAppOnline,
+  isOfflineSessionMode,
   markNetworkOffline,
   OFFLINE_CORREGIR_BLOCKED_MESSAGE,
   OFFLINE_WRITE_BLOCKED_MESSAGE,
@@ -100,12 +102,14 @@ export async function call<T = unknown>(
   const isReadHelper = READ_ONLY_HELPER_ACTIONS.has(action);
   const forceRefresh = Boolean(options?.forceRefresh);
 
+  const isReadOnlyLocalSession = isOfflineSessionMode() && !getAuthToken();
+
   if (isCacheable) {
     const key = buildCacheKey(action, params);
     const cache = activeCache();
 
-    // Offline read path: serve from RAM or IndexedDB "queries" without network fetch
-    if (!isAppOnline()) {
+    // Offline or unauthenticated local viewing path: serve from IndexedDB/RAM without network fetch
+    if (!isAppOnline() || isReadOnlyLocalSession) {
       const offlineData = await readQueryFromOfflineDb<T>(
         action,
         params,
@@ -174,10 +178,12 @@ export async function call<T = unknown>(
   }
 
   if (isReadHelper) {
-    if (!isAppOnline()) {
+    if (!isAppOnline() || isReadOnlyLocalSession) {
       throw new ApiError({
         code: 'SERVER',
-        message: 'Esta consulta requiere conexión a internet.',
+        message: isReadOnlyLocalSession
+          ? 'Iniciá sesión para actualizar o consultar este dato.'
+          : 'Esta consulta requiere conexión a internet.',
       });
     }
     return await runRequest<T>(action, params);
@@ -200,7 +206,7 @@ export async function call<T = unknown>(
     return (await queueOfflineAttendance(params)) as unknown as T;
   };
 
-  if (!isAppOnline()) {
+  if (!isAppOnline() || isReadOnlyLocalSession) {
     return await handleOfflineWrite();
   }
 

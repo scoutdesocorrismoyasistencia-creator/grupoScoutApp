@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type FondoMovimientoItem,
@@ -41,7 +44,12 @@ const MESES_OPCIONES: readonly { value: string; label: string }[] = [
 
 export const FondosPage: React.FC = () => {
   const { session, lists } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const canEdit = Boolean(session?.permisos?.finanzas?.editar);
 
   // Backend filters (unchanged)
@@ -235,7 +243,7 @@ export const FondosPage: React.FC = () => {
   }, [data?.movimientos, anioFilter, mesFilter, tipoFilter, categoriaFilter]);
 
   const openNewModal = () => {
-    if (!canEdit || isOffline) return;
+    if (!canEdit || isReadOnly) return;
     setEditingMov(null);
     setFecha(todayISO());
     setTipo('Ingreso');
@@ -250,7 +258,7 @@ export const FondosPage: React.FC = () => {
 
   const openEditModal = useCallback(
     (mov: FondoMovimientoItem) => {
-      if (!canEdit || isOffline || !mov.editable || mov.esCalculado) return;
+      if (!canEdit || isReadOnly || !mov.editable || mov.esCalculado) return;
       setEditingMov(mov);
       setFecha(mov.fecha || todayISO());
       setTipo(mov.tipo === 'Egreso' ? 'Egreso' : 'Ingreso');
@@ -262,12 +270,12 @@ export const FondosPage: React.FC = () => {
       setSaveError(null);
       setModalOpen(true);
     },
-    [canEdit, isOffline]
+    [canEdit, isReadOnly]
   );
 
   const handleSaveMovimiento = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit || isOffline) return;
+    if (!canEdit || isReadOnly) return;
     setSaveError(null);
 
     const errs: Record<string, string> = {};
@@ -318,7 +326,7 @@ export const FondosPage: React.FC = () => {
   };
 
   const handleConfirmAnular = async () => {
-    if (!anularTarget || !canEdit || isOffline) return;
+    if (!anularTarget || !canEdit || isReadOnly) return;
     setAnularError(null);
     setAnulando(true);
     try {
@@ -462,8 +470,8 @@ export const FondosPage: React.FC = () => {
           r.editable &&
           !r.esCalculado &&
           r.estadoRegistro !== 'Anulado',
-        disabled: () => isOffline,
-        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
+        disabled: () => isReadOnly,
+        disabledTitle: disabledTooltip,
         onClick: (r) => openEditModal(r),
       },
       {
@@ -474,15 +482,15 @@ export const FondosPage: React.FC = () => {
           r.editable &&
           !r.esCalculado &&
           r.estadoRegistro !== 'Anulado',
-        disabled: () => isOffline,
-        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
+        disabled: () => isReadOnly,
+        disabledTitle: disabledTooltip,
         onClick: (r) => {
           setAnularError(null);
           setAnularTarget(r);
         },
       },
     ],
-    [canEdit, isOffline, openEditModal]
+    [canEdit, disabledTooltip, isReadOnly, openEditModal]
   );
 
   return (
@@ -500,8 +508,8 @@ export const FondosPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={isOffline || loading || refreshing}
-            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+            disabled={isReadOnly || loading || refreshing}
+            title={disabledTooltip}
             onClick={() => void fetchFondos(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -514,8 +522,8 @@ export const FondosPage: React.FC = () => {
           {canEdit && (
             <button
               type="button"
-              disabled={isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={isReadOnly}
+              title={disabledTooltip}
               onClick={openNewModal}
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
@@ -783,8 +791,8 @@ export const FondosPage: React.FC = () => {
             <button
               type="submit"
               form="movimiento-fondo-form"
-              disabled={saving || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={saving || isReadOnly}
+              title={disabledTooltip}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {saving
@@ -941,8 +949,8 @@ export const FondosPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={anulando || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={anulando || isReadOnly}
+              title={disabledTooltip}
               onClick={() => void handleConfirmAnular()}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >

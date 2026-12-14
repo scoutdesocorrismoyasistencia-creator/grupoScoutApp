@@ -7,22 +7,35 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { GOOGLE_CLIENT_ID } from '../config/constants';
 import {
   bindCacheMap,
   buildCacheKey,
   call,
   clearApiCache,
   clearQuerySavedAtMap,
+  getAuthToken,
   registerNoAuthHandler,
   setAuthToken,
   setCached,
 } from '../services/api';
 import { recordQuerySavedAt } from '../services/apiCore';
+import {
+  attemptSilentGoogleLogin,
+  checkRealConnectivity,
+} from '../services/googleAuth';
 import { syncMockContext } from '../services/mockDb';
-import { isAppOnline } from '../services/networkStatus';
+import {
+  isAppOnline,
+  isNavigatorOnline,
+  markNetworkOffline,
+  setOfflineSessionMode,
+  subscribeNetworkStatus,
+} from '../services/networkStatus';
 import {
   clearAllOfflineDb,
   clearQueriesStore,
+  computeAccountDigest,
   getOfflineAuthSnapshot,
   getQueryRecord,
   isOfflineAuthSnapshotValid,
@@ -58,10 +71,15 @@ interface AuthContextValue {
   loading: boolean;
   initializingOffline: boolean;
   isOfflineSession: boolean;
+  silentReauthPending: boolean;
+  needsUserReauthAction: boolean;
+  reauthModalOpen: boolean;
   offlineSnapshotAt: number | null;
   authError: string | null;
   loginWithToken: (idToken: string) => Promise<void>;
   enterOfflineSession: () => Promise<boolean>;
+  openReauthModal: () => void;
+  closeReauthModal: () => void;
   requestReauth: () => void;
   logout: () => void;
   confirmAndExecuteLogout: () => Promise<void>;
@@ -77,27 +95,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: {
-          initialize: (cfg: {
-            client_id: string;
-            auto_select?: boolean;
-            callback: (resp: { credential?: string }) => void;
-          }) => void;
-          renderButton: (
-            el: HTMLElement,
-            options: Record<string, unknown>
-          ) => void;
-          disableAutoSelect: () => void;
-        };
-      };
-    };
-  }
-}
 
 function decodeJwtEmail(token: string): string {
   try {
@@ -173,9 +170,6 @@ function normalizeSession(raw: Session): Session {
   };
 }
 
-const OFFLINE_EXPIRED_MESSAGE =
-  'Tu sesión sin conexión venció (pasaron más de 7 días desde tu último ingreso en línea). Conectate a internet para volver a iniciar sesión.';
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const cacheMapRef = useRef<Map<string, unknown> | null>(null);
   if (cacheMapRef.current === null) {
@@ -184,6 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   bindCacheMap(cacheMapRef.current);
 
   const bootstrapInicioRef = useRef<InicioData | null>(null);
+  const silentReauthInFlightRef = useRef(false);
 
   const [session, setSession] = useState<Session | null>(null);
   const [lists, setLists] = useState<ListsData | null>(null);
@@ -192,15 +187,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [draftEdits, setDraftEdits] = useState<Record<string, string>>({});
   const [previewActive, setPreviewActiveState] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [initializingOffline, setInitializingOffline] = useState(() => !isAppOnline());
+  const [initializingOffline, setInitializingOffline] = useState(true);
   const [isOfflineSession, setIsOfflineSession] = useState(false);
+  const [silentReauthPending, setSilentReauthPending] = useState(false);
+  const [needsUserReauthAction, setNeedsUserReauthAction] = useState(false);
+  const [reauthModalOpen, setReauthModalOpen] = useState(false);
   const [offlineSnapshotAt, setOfflineSnapshotAt] = useState<number | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+
+  const isOfflineSessionRef = useRef(false);
+  isOfflineSessionRef.current = isOfflineSession;
+
+  const sessionRef = useRef<Session | null>(null);
+  sessionRef.current = session;
 
   const clearSessionState = useCallback((errorMessage: string | null = null) => {
     clearApiCache();
     bootstrapInicioRef.current = null;
     setAuthToken(null);
+    setOfflineSessionMode(false);
     syncMockContext(null, null);
     setSession(null);
     setLists(null);
@@ -209,6 +214,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDraftEdits({});
     setPreviewActiveState(false);
     setIsOfflineSession(false);
+    setSilentReauthPending(false);
+    setNeedsUserReauthAction(false);
+    setReauthModalOpen(false);
     setAuthError(errorMessage);
   }, []);
 
@@ -217,12 +225,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!snap) return 'missing';
     if (!isOfflineAuthSnapshotValid(snap)) return 'expired';
 
-    const sess = normalizeSession(snap.session);
+    const sess = normalizeSession({
+      mail: '',
+      nickname: snap.session.nickname ?? '',
+      nombres: snap.session.nombres ?? '',
+      idSocio: null,
+      rol: snap.session.rol ?? '',
+      rolNombre: snap.session.rolNombre ?? '',
+      estado: 'activo',
+      alcance: snap.session.alcance,
+      permisos: snap.session.permisos,
+    });
     const lst = snap.lists ?? null;
     const cfg = snap.config ?? { textos: {}, campos: [] };
 
     syncMockContext(sess, lst);
     setAuthToken(null);
+    setOfflineSessionMode(true);
 
     const inicioKey = buildCacheKey('getInicio', {});
     const cachedInicio = await getQueryRecord<InicioData>(inicioKey);
@@ -241,6 +260,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLists(lst);
     setOfflineSnapshotAt(snap.lastOnlineAuthAt);
     setIsOfflineSession(true);
+    setSilentReauthPending(false);
+    setNeedsUserReauthAction(false);
+    setReauthModalOpen(false);
     setAuthError(null);
     setSession(sess);
     void refreshOutboxSnapshot();
@@ -249,23 +271,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let active = true;
-    const initOffline = async () => {
+    const initAuth = async () => {
       await refreshOutboxSnapshot();
-      if (!isAppOnline()) {
-        const result = await hydrateFromOfflineSnapshot();
-        if (active && result === 'expired') {
-          setAuthError(OFFLINE_EXPIRED_MESSAGE);
+      const snap = await getOfflineAuthSnapshot();
+      const hasValidSnap = isOfflineAuthSnapshotValid(snap);
+
+      if (!isNavigatorOnline() || !isAppOnline()) {
+        if (hasValidSnap) {
+          await hydrateFromOfflineSnapshot();
+        }
+        if (active) {
+          setInitializingOffline(false);
+        }
+        return;
+      }
+
+      if (hasValidSnap) {
+        const reachable = await checkRealConnectivity(2500);
+        if (!reachable && active) {
+          await hydrateFromOfflineSnapshot();
         }
       }
+
       if (active) {
         setInitializingOffline(false);
       }
     };
-    void initOffline();
+    void initAuth();
     return () => {
       active = false;
     };
   }, [hydrateFromOfflineSnapshot]);
+
+  // If app opens on LoginPage and a startup network failure occurs, enter offline session if valid
+  useEffect(() => {
+    return subscribeNetworkStatus(() => {
+      if (!isAppOnline() && !sessionRef.current && !initializingOffline) {
+        void hydrateFromOfflineSnapshot();
+      }
+    });
+  }, [hydrateFromOfflineSnapshot, initializingOffline]);
 
   const loadPostAuth = useCallback(async () => {
     const boot = await call<BootstrapResponse>('getBootstrap', {});
@@ -275,11 +320,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cfg = boot.config ?? { textos: {}, campos: [] };
       const lst = boot.lists ?? null;
       const now = Date.now();
+      const digest = await computeAccountDigest(sess.mail);
 
       const prevSnap = await getOfflineAuthSnapshot();
       if (
-        prevSnap?.session?.mail &&
-        prevSnap.session.mail.toLowerCase() !== sess.mail.toLowerCase()
+        prevSnap?.accountDigest &&
+        digest &&
+        prevSnap.accountDigest !== digest
       ) {
         await clearQueriesStore();
         clearQuerySavedAtMap();
@@ -290,8 +337,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lists: lst,
         config: cfg,
         lastOnlineAuthAt: now,
+        accountDigest: digest,
       });
 
+      setOfflineSessionMode(false);
       syncMockContext(sess, lst);
       if (boot.inicio) {
         setCached('getInicio', {}, boot.inicio, true);
@@ -306,6 +355,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLists(lst);
       setOfflineSnapshotAt(now);
       setIsOfflineSession(false);
+      setSilentReauthPending(false);
+      setNeedsUserReauthAction(false);
+      setReauthModalOpen(false);
+      setAuthError(null);
       setSession(sess);
 
       const snap = await refreshOutboxSnapshot();
@@ -313,6 +366,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         void syncOutbox();
       }
     } else {
+      setOfflineSessionMode(false);
       bootstrapInicioRef.current = null;
       syncMockContext(null, null);
       setConfigTextos({});
@@ -321,24 +375,69 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setPreviewActiveState(false);
       setLists(null);
       setIsOfflineSession(false);
+      setSilentReauthPending(false);
+      setNeedsUserReauthAction(false);
+      setReauthModalOpen(false);
       setSession(sess);
     }
   }, []);
 
   const loginWithToken = useCallback(
     async (idToken: string) => {
+      const hadActiveOfflineView =
+        isOfflineSessionRef.current && sessionRef.current?.estado === 'activo';
       setLoading(true);
       setAuthError(null);
-      clearApiCache();
-      bootstrapInicioRef.current = null;
+      if (!hadActiveOfflineView) {
+        clearApiCache();
+        bootstrapInicioRef.current = null;
+      }
       setAuthToken(idToken);
       try {
         await loadPostAuth();
       } catch (err) {
         const emailFromToken = decodeJwtEmail(idToken);
+        setAuthToken(null);
+
+        if (err instanceof ApiError && err.isNetworkError) {
+          markNetworkOffline();
+          if (hadActiveOfflineView) {
+            setOfflineSessionMode(true);
+            setIsOfflineSession(true);
+            setSilentReauthPending(false);
+            return;
+          }
+          const fallbackResult = await hydrateFromOfflineSnapshot();
+          if (fallbackResult === 'ok') {
+            return;
+          }
+        }
+
+        if (hadActiveOfflineView) {
+          if (err instanceof ApiError && err.code === 'PENDING') {
+            clearApiCache();
+            setOfflineSessionMode(false);
+            setIsOfflineSession(false);
+            setSession(emptyRestrictedSession('pendiente', emailFromToken));
+            return;
+          }
+          if (err instanceof ApiError && err.code === 'INACTIVE') {
+            clearApiCache();
+            setOfflineSessionMode(false);
+            setIsOfflineSession(false);
+            setSession(emptyRestrictedSession('inactivo', emailFromToken));
+            return;
+          }
+          setOfflineSessionMode(true);
+          setIsOfflineSession(true);
+          setSilentReauthPending(false);
+          setNeedsUserReauthAction(true);
+          return;
+        }
+
         clearApiCache();
         bootstrapInicioRef.current = null;
-        setAuthToken(null);
+        setOfflineSessionMode(false);
         syncMockContext(null, null);
         setConfigTextos({});
         setConfigCampos([]);
@@ -371,28 +470,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setLoading(false);
       }
     },
-    [loadPostAuth]
+    [hydrateFromOfflineSnapshot, loadPostAuth]
   );
 
   const enterOfflineSession = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     try {
       const result = await hydrateFromOfflineSnapshot();
-      if (result === 'ok') return true;
-      if (result === 'expired') {
-        setAuthError(OFFLINE_EXPIRED_MESSAGE);
-      } else {
-        setAuthError(
-          'No hay una sesión previa guardada en este dispositivo. Conectate a internet para iniciar sesión.'
-        );
-      }
-      return false;
+      return result === 'ok';
     } finally {
       setLoading(false);
     }
   }, [hydrateFromOfflineSnapshot]);
 
+  const openReauthModal = useCallback(() => {
+    setReauthModalOpen(true);
+  }, []);
+
+  const closeReauthModal = useCallback(() => {
+    setReauthModalOpen(false);
+  }, []);
+
   const requestReauth = useCallback(() => {
+    if (isOfflineSessionRef.current && sessionRef.current?.estado === 'activo') {
+      setReauthModalOpen(true);
+      return;
+    }
     clearSessionState(null);
     window.google?.accounts?.id?.disableAutoSelect?.();
   }, [clearSessionState]);
@@ -437,6 +540,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lists: existing.lists,
         config: cfg,
         lastOnlineAuthAt: existing.lastOnlineAuthAt,
+        accountDigest: existing.accountDigest,
       });
     }
   }, []);
@@ -509,14 +613,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     registerNoAuthHandler(() => {
+      setAuthToken(null);
+      if (isOfflineSessionRef.current && sessionRef.current?.estado === 'activo') {
+        setOfflineSessionMode(true);
+        setSilentReauthPending(false);
+        setNeedsUserReauthAction(true);
+        return;
+      }
       clearSessionState('Tu sesión venció, volvé a iniciar sesión');
     });
     return () => registerNoAuthHandler(null);
   }, [clearSessionState]);
 
+  const trySilentRenew = useCallback(async () => {
+    if (
+      silentReauthInFlightRef.current ||
+      !isAppOnline() ||
+      !isOfflineSessionRef.current ||
+      sessionRef.current?.estado !== 'activo'
+    ) {
+      return;
+    }
+
+    silentReauthInFlightRef.current = true;
+    setSilentReauthPending(true);
+    try {
+      const token = await attemptSilentGoogleLogin(GOOGLE_CLIENT_ID);
+      if (token) {
+        await loginWithToken(token);
+      } else if (isOfflineSessionRef.current && isAppOnline()) {
+        setNeedsUserReauthAction(true);
+      }
+    } finally {
+      silentReauthInFlightRef.current = false;
+      setSilentReauthPending(false);
+    }
+  }, [loginWithToken]);
+
   useEffect(() => {
     const handleOnline = () => {
-      if (session?.estado === 'activo') {
+      if (sessionRef.current?.estado !== 'activo') return;
+      if (isOfflineSessionRef.current || !getAuthToken()) {
+        void trySilentRenew();
+      } else {
         void syncOutbox();
       }
     };
@@ -524,7 +663,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       window.removeEventListener('online', handleOnline);
     };
-  }, [session?.estado]);
+  }, [trySilentRenew]);
 
   const effectiveTextos = useMemo(() => {
     if (!previewActive || !session?.permisos.configuracion.ver) {
@@ -561,10 +700,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         initializingOffline,
         isOfflineSession,
+        silentReauthPending,
+        needsUserReauthAction,
+        reauthModalOpen,
         offlineSnapshotAt,
         authError,
         loginWithToken,
         enterOfflineSession,
+        openReauthModal,
+        closeReauthModal,
         requestReauth,
         logout,
         confirmAndExecuteLogout,

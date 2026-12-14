@@ -4,7 +4,10 @@ import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type ConfigRegistroFila,
@@ -56,7 +59,12 @@ export const ConfiguracionPage: React.FC = () => {
     discardDraft,
     clearSavedDraftKeys,
   } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
 
   const canEdit = Boolean(session?.permisos.configuracion.editar);
 
@@ -195,7 +203,7 @@ export const ConfiguracionPage: React.FC = () => {
   };
 
   const handleSaveChanges = async () => {
-    if (!canEdit || isOffline || pendingChanges.length === 0 || hasValidationErrors) return;
+    if (!canEdit || isReadOnly || pendingChanges.length === 0 || hasValidationErrors) return;
 
     setSaving(true);
     setSaveError(null);
@@ -245,7 +253,7 @@ export const ConfiguracionPage: React.FC = () => {
   };
 
   const handleConfirmRestoreAll = async () => {
-    if (!canEdit || isOffline) return;
+    if (!canEdit || isReadOnly) return;
 
     const overridesToClear: SaveConfigTextosCambio[] = serverOverrideEntries.map(
       (entry) => ({
@@ -336,14 +344,14 @@ export const ConfiguracionPage: React.FC = () => {
   }, [activeTab, registroLoadedOnce, registroStale, registroLimit, fetchRegistro]);
 
   const handleLoadMoreRegistro = () => {
-    if (isOffline) return;
+    if (isReadOnly) return;
     const nextLimit = registroLimit < 500 ? 500 : 1000;
     setRegistroLimit(nextLimit);
     void fetchRegistro(nextLimit, true);
   };
 
   const handleRefreshActiveTab = async () => {
-    if (isOffline) return;
+    if (isReadOnly) return;
     if (activeTab === 'textos') {
       setTextosRefreshing(true);
       setSaveError(null);
@@ -429,8 +437,8 @@ export const ConfiguracionPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={isRefreshingActiveTab || isOffline}
-            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+            disabled={isRefreshingActiveTab || isReadOnly}
+            title={disabledTooltip}
             onClick={() => void handleRefreshActiveTab()}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -444,9 +452,9 @@ export const ConfiguracionPage: React.FC = () => {
             <button
               type="button"
               disabled={
-                isOffline || saving || restoringAll || serverOverrideEntries.length === 0
+                isReadOnly || saving || restoringAll || serverOverrideEntries.length === 0
               }
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              title={disabledTooltip}
               onClick={() => {
                 setRestoreAllError(null);
                 setRestoreAllOpen(true);
@@ -659,8 +667,8 @@ export const ConfiguracionPage: React.FC = () => {
                                     onChange={(e) =>
                                       handleTextChange(entry.clave, e.target.value)
                                     }
-                                    disabled={saving || restoringAll || isOffline}
-                                    title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                                    disabled={saving || restoringAll || isReadOnly}
+                                    title={disabledTooltip}
                                     aria-label={`Texto actual para ${entry.descripcion}`}
                                     aria-invalid={Boolean(fieldError)}
                                     className={`w-full px-2.5 py-1.5 text-sm bg-white border rounded-md text-[#18201B] focus:outline-none focus-visible:ring-2 transition-colors resize-y ${
@@ -685,8 +693,8 @@ export const ConfiguracionPage: React.FC = () => {
                               <td className="px-3.5 py-3 text-right">
                                 <button
                                   type="button"
-                                  disabled={!isModified || saving || restoringAll || isOffline}
-                                  title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                                  disabled={!isModified || saving || restoringAll || isReadOnly}
+                                  title={disabledTooltip}
                                   onClick={() => handleRestoreRow(entry.clave)}
                                   className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-40 disabled:cursor-not-allowed rounded-md cursor-pointer whitespace-nowrap"
                                 >
@@ -762,8 +770,8 @@ export const ConfiguracionPage: React.FC = () => {
                               onChange={(e) =>
                                 handleTextChange(entry.clave, e.target.value)
                               }
-                              disabled={saving || restoringAll || isOffline}
-                              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                              disabled={saving || restoringAll || isReadOnly}
+                              title={disabledTooltip}
                               aria-invalid={Boolean(fieldError)}
                               className={`w-full px-2.5 py-2 text-sm bg-white border rounded-md text-[#18201B] focus:outline-none focus-visible:ring-2 resize-y ${
                                 fieldError
@@ -786,8 +794,8 @@ export const ConfiguracionPage: React.FC = () => {
                         <div className="flex justify-end">
                           <button
                             type="button"
-                            disabled={!isModified || saving || restoringAll || isOffline}
-                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                            disabled={!isModified || saving || restoringAll || isReadOnly}
+                            title={disabledTooltip}
                             onClick={() => handleRestoreRow(entry.clave)}
                             className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-40 disabled:cursor-not-allowed rounded-md cursor-pointer"
                           >
@@ -818,7 +826,7 @@ export const ConfiguracionPage: React.FC = () => {
                     id="cfg-preview-switch"
                     checked={previewActive}
                     onChange={setPreviewActive}
-                    disabled={saving || restoringAll || isOffline}
+                    disabled={saving || restoringAll || isReadOnly}
                     label="Vista previa"
                   />
                   <span className="text-xs text-[#55635A]">
@@ -838,9 +846,9 @@ export const ConfiguracionPage: React.FC = () => {
                   <button
                     type="button"
                     disabled={
-                      isOffline || saving || restoringAll || (!hasDraftKeys && !previewActive)
+                      isReadOnly || saving || restoringAll || (!hasDraftKeys && !previewActive)
                     }
-                    title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                    title={disabledTooltip}
                     onClick={handleDiscardDraft}
                     className="min-h-[40px] px-3.5 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-40 disabled:cursor-not-allowed rounded-md cursor-pointer"
                   >
@@ -849,13 +857,13 @@ export const ConfiguracionPage: React.FC = () => {
                   <button
                     type="button"
                     disabled={
-                      isOffline ||
+                      isReadOnly ||
                       saving ||
                       restoringAll ||
                       pendingChanges.length === 0 ||
                       hasValidationErrors
                     }
-                    title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                    title={disabledTooltip}
                     onClick={() => void handleSaveChanges()}
                     className="min-h-[40px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md cursor-pointer whitespace-nowrap"
                   >
@@ -886,8 +894,8 @@ export const ConfiguracionPage: React.FC = () => {
               {registroLimit < 1000 && (
                 <button
                   type="button"
-                  disabled={registroLoading || isOffline}
-                  title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                  disabled={registroLoading || isReadOnly}
+                  title={disabledTooltip}
                   onClick={handleLoadMoreRegistro}
                   className="min-h-[34px] px-3 py-1 font-semibold bg-white border border-[#F59E0B]/60 text-[#92400E] hover:bg-[#FEF3C7] disabled:opacity-50 disabled:cursor-not-allowed rounded-md cursor-pointer whitespace-nowrap"
                 >
@@ -930,8 +938,8 @@ export const ConfiguracionPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={restoringAll || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={restoringAll || isReadOnly}
+              title={disabledTooltip}
               onClick={() => void handleConfirmRestoreAll()}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >

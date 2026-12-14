@@ -1,5 +1,18 @@
 export const OFFLINE_DISABLED_TOOLTIP = 'Requiere conexión a internet';
 
+export const REAUTH_DISABLED_TOOLTIP = 'Iniciá sesión para editar o actualizar';
+
+export const OFFLINE_LOGIN_REQUIRED_MESSAGE =
+  'Necesitás conexión a internet para iniciar sesión.';
+
+export const OFFLINE_LOGOUT_DISABLED_TOOLTIP =
+  'Sin conexión no podrás volver a entrar hasta tener internet. Cerrá sesión cuando tengas señal.';
+
+export const OFFLINE_FORCE_LOGOUT_MESSAGE =
+  'Sin conexión no vas a poder volver a entrar hasta tener internet y se perderán los datos guardados y las planillas pendientes. ¿Cerrar sesión de todos modos?';
+
+export const REAUTH_SYNC_NOTICE = 'Iniciá sesión para sincronizar';
+
 export const OFFLINE_WRITE_BLOCKED_MESSAGE =
   'Esta acción requiere conexión a internet. Sin señal solo está habilitada la carga de Asistencias.';
 
@@ -15,6 +28,7 @@ export const OFFLINE_CONFLICT_MESSAGE =
 type Listener = () => void;
 
 let networkFailed = false;
+let offlineSessionMode = false;
 const listeners = new Set<Listener>();
 let initialized = false;
 
@@ -60,6 +74,17 @@ export function markNetworkOnline(): void {
   ensureInit();
   if (networkFailed) {
     networkFailed = false;
+    notify();
+  }
+}
+
+export function isOfflineSessionMode(): boolean {
+  return offlineSessionMode;
+}
+
+export function setOfflineSessionMode(active: boolean): void {
+  if (offlineSessionMode !== active) {
+    offlineSessionMode = active;
     notify();
   }
 }

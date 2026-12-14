@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarCheck,
@@ -17,10 +17,17 @@ import {
   Wallet,
   WifiOff,
 } from 'lucide-react';
+import { GOOGLE_CLIENT_ID } from '../config/constants';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useOutbox } from '../hooks/useOutbox';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { renderGoogleSignInButton } from '../services/googleAuth';
+import {
+  OFFLINE_FORCE_LOGOUT_MESSAGE,
+  OFFLINE_LOGOUT_DISABLED_TOOLTIP,
+  REAUTH_SYNC_NOTICE,
+} from '../services/networkStatus';
 import { clearSyncAlerts, syncOutbox } from '../services/offlineSync';
 import type { PageId } from '../types';
 import { OutboxReviewModal } from './OutboxReviewModal';
@@ -49,7 +56,12 @@ export const Layout: React.FC<LayoutProps> = ({
     logout,
     confirmAndExecuteLogout,
     isOfflineSession,
-    requestReauth,
+    silentReauthPending,
+    reauthModalOpen,
+    openReauthModal,
+    closeReauthModal,
+    loginWithToken,
+    loading: authLoading,
     previewActive,
     setPreviewActive,
     t,
@@ -60,7 +72,39 @@ export const Layout: React.FC<LayoutProps> = ({
 
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [logoutWarningOpen, setLogoutWarningOpen] = useState(false);
+  const [offlineForceLogoutOpen, setOfflineForceLogoutOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const reauthGsiRef = useRef<HTMLDivElement | null>(null);
+  const [reauthGsiReady, setReauthGsiReady] = useState(false);
+
+  useEffect(() => {
+    if (!reauthModalOpen || isOffline) {
+      setReauthGsiReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    const mountButton = async () => {
+      const el = reauthGsiRef.current;
+      if (!el) return;
+      const ok = await renderGoogleSignInButton(
+        el,
+        GOOGLE_CLIENT_ID,
+        (credential) => {
+          void loginWithToken(credential);
+        }
+      );
+      if (!cancelled) {
+        setReauthGsiReady(ok);
+      }
+    };
+    void mountButton();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reauthModalOpen, isOffline, loginWithToken]);
 
   if (!session) return null;
 
@@ -115,6 +159,10 @@ export const Layout: React.FC<LayoutProps> = ({
   const navItems = allNavItems.filter((item) => item.visible);
 
   const handleLogoutClick = () => {
+    if (isOffline) {
+      setOfflineForceLogoutOpen(true);
+      return;
+    }
     if (outbox.totalCount > 0) {
       setLogoutWarningOpen(true);
       return;
@@ -125,7 +173,7 @@ export const Layout: React.FC<LayoutProps> = ({
   const handleSyncBeforeLogout = async () => {
     if (isOfflineSession || outbox.syncNeedsReauth) {
       setLogoutWarningOpen(false);
-      requestReauth();
+      openReauthModal();
       return;
     }
     const snap = await syncOutbox();
@@ -135,10 +183,25 @@ export const Layout: React.FC<LayoutProps> = ({
   };
 
   const handleDiscardAndLogout = async () => {
+    if (isOffline) {
+      setLogoutWarningOpen(false);
+      setOfflineForceLogoutOpen(true);
+      return;
+    }
     setLoggingOut(true);
     try {
       await confirmAndExecuteLogout();
       setLogoutWarningOpen(false);
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const handleConfirmOfflineForceLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await confirmAndExecuteLogout();
+      setOfflineForceLogoutOpen(false);
     } finally {
       setLoggingOut(false);
     }
@@ -155,7 +218,10 @@ export const Layout: React.FC<LayoutProps> = ({
     Boolean(outbox.lastSyncSummary);
 
   const statusIsWarning =
-    isOffline || outbox.conflictCount > 0 || outbox.errorCount > 0 || (isOfflineSession && !isOffline);
+    isOffline ||
+    outbox.conflictCount > 0 ||
+    outbox.errorCount > 0 ||
+    (needsReauth && !isOffline);
 
   let statusHeadline = '';
   if (isOffline) {
@@ -169,12 +235,18 @@ export const Layout: React.FC<LayoutProps> = ({
     }
   } else if (outbox.syncing) {
     statusHeadline = 'Sincronizando asistencias pendientes...';
+  } else if (needsReauth) {
+    if (silentReauthPending) {
+      statusHeadline = 'Conexión recuperada · verificando acceso con Google...';
+    } else if (outbox.totalCount > 0) {
+      statusHeadline = `${REAUTH_SYNC_NOTICE} · ${outbox.totalCount} planilla(s) pendiente(s)`;
+    } else {
+      statusHeadline = REAUTH_SYNC_NOTICE;
+    }
   } else if (outbox.conflictCount > 0) {
     statusHeadline = `${syncableCount} pendiente(s) · ${outbox.conflictCount} requieren revisión`;
   } else if (outbox.totalCount > 0) {
     statusHeadline = `${outbox.totalCount} planilla(s) de asistencia pendiente(s) de sincronizar`;
-  } else if (isOfflineSession) {
-    statusHeadline = 'Conexión recuperada · iniciá sesión para guardar cambios o refrescar datos';
   } else if (outbox.lastSyncSummary) {
     statusHeadline = outbox.lastSyncSummary;
   }
@@ -234,8 +306,10 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
           <button
             type="button"
+            disabled={isOffline}
+            title={isOffline ? OFFLINE_LOGOUT_DISABLED_TOOLTIP : undefined}
             onClick={handleLogoutClick}
-            className="w-full min-h-[42px] px-3 py-2 rounded-lg text-sm font-medium text-[#47544C] hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition-colors flex items-center gap-3 cursor-pointer whitespace-nowrap"
+            className="w-full min-h-[42px] px-3 py-2 rounded-lg text-sm font-medium text-[#47544C] hover:bg-[#FEF2F2] hover:text-[#B91C1C] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#47544C] transition-colors flex items-center gap-3 cursor-pointer whitespace-nowrap"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             <span>{t('nav.cerrarSesion')}</span>
@@ -269,8 +343,10 @@ export const Layout: React.FC<LayoutProps> = ({
           )}
           <button
             type="button"
+            disabled={isOffline}
+            title={isOffline ? OFFLINE_LOGOUT_DISABLED_TOOLTIP : undefined}
             onClick={handleLogoutClick}
-            className="min-h-[40px] px-2.5 text-xs font-medium text-[#47544C] hover:text-[#B91C1C] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            className="min-h-[40px] px-2.5 text-xs font-medium text-[#47544C] hover:text-[#B91C1C] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-[#47544C] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{t('nav.cerrarSesion')}</span>
@@ -294,10 +370,10 @@ export const Layout: React.FC<LayoutProps> = ({
             <div className="flex items-center gap-2 font-medium">
               {isOffline ? (
                 <WifiOff className="w-4 h-4 shrink-0 text-[#D97706]" />
-              ) : outbox.conflictCount > 0 || outbox.errorCount > 0 ? (
-                <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
-              ) : outbox.syncing ? (
+              ) : outbox.syncing || silentReauthPending ? (
                 <RefreshCw className="w-4 h-4 shrink-0 animate-spin" />
+              ) : outbox.conflictCount > 0 || outbox.errorCount > 0 || needsReauth ? (
+                <AlertTriangle className="w-4 h-4 shrink-0 text-[#D97706]" />
               ) : outbox.totalCount === 0 && outbox.lastSyncSummary ? (
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-[#16A34A]" />
               ) : (
@@ -317,13 +393,13 @@ export const Layout: React.FC<LayoutProps> = ({
                 </button>
               )}
 
-              {!isOffline && needsReauth && (
+              {!isOffline && needsReauth && !silentReauthPending && (
                 <button
                   type="button"
-                  onClick={requestReauth}
+                  onClick={openReauthModal}
                   className="px-2.5 py-1 text-xs font-semibold bg-[#1B5E3F] text-white rounded hover:bg-[#14472F] transition-colors cursor-pointer"
                 >
-                  {syncableCount > 0 ? 'Iniciar sesión para sincronizar' : 'Iniciar sesión'}
+                  Iniciar sesión
                 </button>
               )}
 
@@ -339,7 +415,7 @@ export const Layout: React.FC<LayoutProps> = ({
               )}
 
               {!isOffline &&
-                !isOfflineSession &&
+                !needsReauth &&
                 outbox.totalCount === 0 &&
                 outbox.lastSyncSummary && (
                   <button
@@ -419,6 +495,48 @@ export const Layout: React.FC<LayoutProps> = ({
         onNavigateAsistencias={() => onNavigate('asistencias')}
       />
 
+      {/* In-Place Re-Auth Modal (preserves read-only viewing & pending outbox until login completes) */}
+      <Modal
+        open={reauthModalOpen}
+        onClose={() => !authLoading && closeReauthModal()}
+        title={REAUTH_SYNC_NOTICE}
+        size="md"
+        footer={
+          <button
+            type="button"
+            disabled={authLoading}
+            onClick={closeReauthModal}
+            className="min-h-[40px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
+          >
+            Seguir en modo visualización
+          </button>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[#2A352E] leading-relaxed">
+            Renová tu acceso con Google para sincronizar las planillas pendientes y habilitar la edición. Mientras tanto, tus datos guardados siguen disponibles para consulta.
+          </p>
+          <div
+            ref={reauthGsiRef}
+            className={`flex justify-center min-h-[44px] ${
+              authLoading ? 'opacity-60 pointer-events-none' : ''
+            }`}
+          />
+          {authLoading ? (
+            <p className="text-xs text-center text-[#5B6860]">
+              {t('login.verificando')}
+            </p>
+          ) : (
+            !reauthGsiReady && (
+              <p className="text-xs text-center text-[#5B6860]">
+                {t('login.cargandoGoogle')}
+              </p>
+            )
+          )}
+        </div>
+      </Modal>
+
+      {/* Online Logout Guard when pending outbox exists */}
       <Modal
         open={logoutWarningOpen}
         onClose={() => !loggingOut && setLogoutWarningOpen(false)}
@@ -464,6 +582,39 @@ export const Layout: React.FC<LayoutProps> = ({
           <p className="leading-relaxed">
             Hay {outbox.totalCount} planilla(s) sin sincronizar. Si cerrás sesión se perderán. ¿Sincronizar ahora?
           </p>
+        </div>
+      </Modal>
+
+      {/* Explicit Offline Force Logout Confirmation */}
+      <Modal
+        open={offlineForceLogoutOpen}
+        onClose={() => !loggingOut && setOfflineForceLogoutOpen(false)}
+        title="Cerrar sesión sin conexión"
+        size="md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => setOfflineForceLogoutOpen(false)}
+              className="min-h-[40px] px-4 py-2 text-sm font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] rounded-md cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={() => void handleConfirmOfflineForceLogout()}
+              className="min-h-[40px] px-4 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-md cursor-pointer"
+            >
+              {loggingOut ? 'Cerrando...' : 'Cerrar sesión de todos modos'}
+            </button>
+          </>
+        }
+      >
+        <div className="flex items-start gap-3 text-sm text-[#18201B]">
+          <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+          <p className="leading-relaxed">{OFFLINE_FORCE_LOGOUT_MESSAGE}</p>
         </div>
       </Modal>
     </div>

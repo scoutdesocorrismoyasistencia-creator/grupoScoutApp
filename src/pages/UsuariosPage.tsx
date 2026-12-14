@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type SiNo,
@@ -42,7 +45,12 @@ function formatSocioOptionLabel(s: SocioParaSelect): string {
 
 export const UsuariosPage: React.FC = () => {
   const { session, lists, refreshSession, t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const usuariosSavedAt = useQuerySavedAt('listUsuarios', {});
   const [users, setUsers] = useState<UsuarioItem[]>(
     () => getCached<UsuarioItem[]>('listUsuarios', {}) ?? []
@@ -157,7 +165,7 @@ export const UsuariosPage: React.FC = () => {
   }, []);
 
   const openNewUser = useCallback(() => {
-    if (isOffline) return;
+    if (isReadOnly) return;
     setEditingUser(null);
     setMail('');
     setNickname('');
@@ -169,7 +177,7 @@ export const UsuariosPage: React.FC = () => {
     setSaveError(null);
     setModalOpen(true);
     void loadSociosOptions();
-  }, [isOffline, loadSociosOptions]);
+  }, [isReadOnly, loadSociosOptions]);
 
   const openEditUser = useCallback(
     (user: UsuarioItem) => {
@@ -213,7 +221,7 @@ export const UsuariosPage: React.FC = () => {
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSaveModal || isOffline) return;
+    if (!canSaveModal || isReadOnly) return;
     setSaveError(null);
 
     const errs: Record<string, string> = {};
@@ -265,7 +273,7 @@ export const UsuariosPage: React.FC = () => {
   };
 
   const handleDeleteUser = async () => {
-    if (!deleteTarget || isOffline) return;
+    if (!deleteTarget || isReadOnly) return;
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -348,8 +356,8 @@ export const UsuariosPage: React.FC = () => {
           canCambiarRol &&
           !isOwnRow(r) &&
           !isRowLockedByAdmin(r),
-        disabled: () => isOffline,
-        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
+        disabled: () => isReadOnly,
+        disabledTitle: disabledTooltip,
         onClick: (r) => openEditUser(r),
       },
       {
@@ -358,8 +366,8 @@ export const UsuariosPage: React.FC = () => {
           (r.estado !== 'pendiente' || !canCambiarRol) &&
           !isRowLockedByAdmin(r) &&
           (isOwnRow(r) || canCambiarRol),
-        disabled: () => isOffline,
-        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
+        disabled: () => isReadOnly,
+        disabledTitle: disabledTooltip,
         onClick: (r) => openEditUser(r),
       },
       {
@@ -371,15 +379,15 @@ export const UsuariosPage: React.FC = () => {
         label: t('usuarios.accion.eliminar'),
         danger: true,
         visible: (r) => canEliminar && !isOwnRow(r) && !isRowLockedByAdmin(r),
-        disabled: () => isOffline,
-        disabledTitle: OFFLINE_DISABLED_TOOLTIP,
+        disabled: () => isReadOnly,
+        disabledTitle: disabledTooltip,
         onClick: (r) => {
           setDeleteError(null);
           setDeleteTarget(r);
         },
       },
     ],
-    [canCambiarRol, canEliminar, isOffline, isOwnRow, isRowLockedByAdmin, openEditUser, t]
+    [canCambiarRol, canEliminar, disabledTooltip, isOwnRow, isReadOnly, isRowLockedByAdmin, openEditUser, t]
   );
 
   return (
@@ -395,8 +403,8 @@ export const UsuariosPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={isOffline || loading || refreshing}
-            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+            disabled={isReadOnly || loading || refreshing}
+            title={disabledTooltip}
             onClick={() => void fetchUsers(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -407,8 +415,8 @@ export const UsuariosPage: React.FC = () => {
           {canAceptar && (
             <button
               type="button"
-              disabled={isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={isReadOnly}
+              title={disabledTooltip}
               onClick={openNewUser}
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -472,8 +480,8 @@ export const UsuariosPage: React.FC = () => {
               <button
                 type="submit"
                 form="usuario-form"
-                disabled={saving || isOffline}
-                title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                disabled={saving || isReadOnly}
+                title={disabledTooltip}
                 className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
               >
                 {saving
@@ -626,8 +634,8 @@ export const UsuariosPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={deleting || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={deleting || isReadOnly}
+              title={disabledTooltip}
               onClick={() => void handleDeleteUser()}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >

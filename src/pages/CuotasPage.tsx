@@ -13,7 +13,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type CuotaAnualSocioItem,
@@ -88,7 +91,12 @@ function sinAcentos(value: unknown): string {
 
 export const CuotasPage: React.FC = () => {
   const { session, lists } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const canEdit = Boolean(session?.permisos?.finanzas?.editar);
   const currentYear = new Date().getFullYear();
 
@@ -262,7 +270,7 @@ export const CuotasPage: React.FC = () => {
   }, [data?.items, detailSocioId]);
 
   const openValoresModal = useCallback(async () => {
-    if (!canEdit || isOffline) return;
+    if (!canEdit || isReadOnly) return;
     setValoresError(null);
     setValoresFieldErrors({});
     setCuotaInput(
@@ -286,11 +294,11 @@ export const CuotasPage: React.FC = () => {
     } finally {
       setValoresLoading(false);
     }
-  }, [canEdit, data?.valoresVigentes, isOffline]);
+  }, [canEdit, data?.valoresVigentes, isReadOnly]);
 
   const handleSaveValores = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEdit || isOffline) return;
+    if (!canEdit || isReadOnly) return;
     setValoresError(null);
 
     const parsedCuota = Number(cuotaInput.replace(',', '.'));
@@ -338,7 +346,7 @@ export const CuotasPage: React.FC = () => {
     socio: CuotaAnualSocioItem,
     nuevaBeca: string
   ) => {
-    if (!canEdit || isOffline || nuevaBeca === socio.becaVigente) return;
+    if (!canEdit || isReadOnly || nuevaBeca === socio.becaVigente) return;
     setInlineError(null);
     setSavingRowId(socio.idSocio);
     try {
@@ -368,7 +376,7 @@ export const CuotasPage: React.FC = () => {
     socio: CuotaAnualSocioItem,
     nuevoEstado: string
   ) => {
-    if (!canEdit || isOffline || nuevoEstado === socio.estadoInscripcion) return;
+    if (!canEdit || isReadOnly || nuevoEstado === socio.estadoInscripcion) return;
     setInscripcionError(null);
     setInscripcionFieldErrors({});
     setInscripcionFechaPago(todayISO());
@@ -377,7 +385,7 @@ export const CuotasPage: React.FC = () => {
 
   const handleConfirmInscripcion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inscripcionDraft || !canEdit || isOffline) return;
+    if (!inscripcionDraft || !canEdit || isReadOnly) return;
     setInscripcionError(null);
     setInscripcionFieldErrors({});
 
@@ -416,7 +424,7 @@ export const CuotasPage: React.FC = () => {
   };
 
   const handleOpenCobroModal = (socio: CuotaAnualSocioItem, mes: number) => {
-    if (!canEdit || isOffline) return;
+    if (!canEdit || isReadOnly) return;
     setCobroError(null);
     setCobroFieldErrors({});
     setCobroFechaPago(todayISO());
@@ -425,7 +433,7 @@ export const CuotasPage: React.FC = () => {
 
   const handleConfirmCobro = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cobroDraft || !canEdit || isOffline) return;
+    if (!cobroDraft || !canEdit || isReadOnly) return;
     setCobroError(null);
     setCobroFieldErrors({});
 
@@ -463,7 +471,7 @@ export const CuotasPage: React.FC = () => {
   };
 
   const handleConfirmAnularCobro = async () => {
-    if (!anularTarget || !canEdit || isOffline) return;
+    if (!anularTarget || !canEdit || isReadOnly) return;
     setAnularError(null);
     setAnulando(true);
     try {
@@ -499,8 +507,8 @@ export const CuotasPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
-            disabled={isOffline || loading || refreshing}
-            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+            disabled={isReadOnly || loading || refreshing}
+            title={disabledTooltip}
             onClick={() => void fetchCuotas(true, true)}
             className="min-h-[42px] px-3 py-2 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 disabled:cursor-not-allowed rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
@@ -513,8 +521,8 @@ export const CuotasPage: React.FC = () => {
           {canEdit && (
             <button
               type="button"
-              disabled={isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={isReadOnly}
+              title={disabledTooltip}
               onClick={() => void openValoresModal()}
               className="min-h-[42px] px-4 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors inline-flex items-center gap-2 whitespace-nowrap cursor-pointer"
             >
@@ -773,8 +781,8 @@ export const CuotasPage: React.FC = () => {
                           <select
                             aria-label={`Beca vigente de ${item.nombres}`}
                             value={item.becaVigente}
-                            disabled={!canEdit || rowDisabled || isOffline}
-                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                            disabled={!canEdit || rowDisabled || isReadOnly}
+                            title={disabledTooltip}
                             onChange={(e) =>
                               void handleChangeBeca(item, e.target.value)
                             }
@@ -792,8 +800,8 @@ export const CuotasPage: React.FC = () => {
                           <select
                             aria-label={`Inscripción de ${item.nombres}`}
                             value={item.estadoInscripcion}
-                            disabled={!canEdit || rowDisabled || isOffline}
-                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                            disabled={!canEdit || rowDisabled || isReadOnly}
+                            title={disabledTooltip}
                             onChange={(e) =>
                               handleStartInscripcionChange(item, e.target.value)
                             }
@@ -868,14 +876,13 @@ export const CuotasPage: React.FC = () => {
                                   <button
                                     key={mesNum}
                                     type="button"
-                                    disabled={isOffline}
+                                    disabled={isReadOnly}
                                     onClick={() =>
                                       handleOpenCobroModal(item, mesNum)
                                     }
                                     title={
-                                      isOffline
-                                        ? OFFLINE_DISABLED_TOOLTIP
-                                        : `Registrar cobro de ${MESES_LARGOS[idx]} ${anio}${tieneAnulado ? ' (tiene cobro anulado)' : ''}`
+                                      disabledTooltip ??
+                                      `Registrar cobro de ${MESES_LARGOS[idx]} ${anio}${tieneAnulado ? ' (tiene cobro anulado)' : ''}`
                                     }
                                     className={`px-1.5 py-1 rounded border flex flex-col items-center justify-center text-center min-h-[40px] transition-colors enabled:hover:border-[#1B5E3F] enabled:hover:bg-[#EFF5F1] enabled:hover:text-[#1B5E3F] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${pendingClasses}`}
                                   >
@@ -997,8 +1004,8 @@ export const CuotasPage: React.FC = () => {
                       </label>
                       <select
                         value={item.becaVigente}
-                        disabled={!canEdit || rowDisabled || isOffline}
-                        title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                        disabled={!canEdit || rowDisabled || isReadOnly}
+                        title={disabledTooltip}
                         onChange={(e) =>
                           void handleChangeBeca(item, e.target.value)
                         }
@@ -1018,8 +1025,8 @@ export const CuotasPage: React.FC = () => {
                       </label>
                       <select
                         value={item.estadoInscripcion}
-                        disabled={!canEdit || rowDisabled || isOffline}
-                        title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                        disabled={!canEdit || rowDisabled || isReadOnly}
+                        title={disabledTooltip}
                         onChange={(e) =>
                           handleStartInscripcionChange(item, e.target.value)
                         }
@@ -1087,8 +1094,8 @@ export const CuotasPage: React.FC = () => {
                           <button
                             key={mesNum}
                             type="button"
-                            disabled={isOffline}
-                            title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                            disabled={isReadOnly}
+                            title={disabledTooltip}
                             onClick={() => handleOpenCobroModal(item, mesNum)}
                             className={`px-1.5 py-1.5 rounded border flex flex-col items-center justify-center text-center min-h-[42px] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${pendingClasses}`}
                           >
@@ -1151,8 +1158,8 @@ export const CuotasPage: React.FC = () => {
             <button
               type="submit"
               form="valores-vigentes-form"
-              disabled={valoresSaving || valoresLoading || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={valoresSaving || valoresLoading || isReadOnly}
+              title={disabledTooltip}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {valoresSaving ? 'Guardando...' : 'Guardar montos'}
@@ -1236,8 +1243,8 @@ export const CuotasPage: React.FC = () => {
             <button
               type="submit"
               form="inscripcion-confirm-form"
-              disabled={inscripcionSaving || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={inscripcionSaving || isReadOnly}
+              title={disabledTooltip}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {inscripcionSaving ? 'Guardando...' : 'Confirmar'}
@@ -1309,8 +1316,8 @@ export const CuotasPage: React.FC = () => {
             <button
               type="submit"
               form="cobro-mensual-form"
-              disabled={cobroSaving || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={cobroSaving || isReadOnly}
+              title={disabledTooltip}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#1B5E3F] hover:bg-[#14472F] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >
               {cobroSaving ? 'Registrando...' : 'Registrar cobro'}
@@ -1498,8 +1505,8 @@ export const CuotasPage: React.FC = () => {
                               {cobro.estadoRegistro === 'Válido' ? (
                                 <button
                                   type="button"
-                                  disabled={isOffline}
-                                  title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+                                  disabled={isReadOnly}
+                                  title={disabledTooltip}
                                   onClick={() => {
                                     setAnularError(null);
                                     setAnularTarget(cobro);
@@ -1543,8 +1550,8 @@ export const CuotasPage: React.FC = () => {
             </button>
             <button
               type="button"
-              disabled={anulando || isOffline}
-              title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+              disabled={anulando || isReadOnly}
+              title={disabledTooltip}
               onClick={() => void handleConfirmAnularCobro()}
               className="min-h-[42px] px-5 py-2 text-sm font-semibold bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-md cursor-pointer"
             >

@@ -5,7 +5,10 @@ import { useCacheInvalidation } from '../hooks/useCacheInvalidation';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import { useQuerySavedAt } from '../hooks/useQuerySavedAt';
 import { call, getCached, invalidateCachePrefixes } from '../services/api';
-import { OFFLINE_DISABLED_TOOLTIP } from '../services/networkStatus';
+import {
+  OFFLINE_DISABLED_TOOLTIP,
+  REAUTH_DISABLED_TOOLTIP,
+} from '../services/networkStatus';
 import {
   ApiError,
   type AltaRecienteItem,
@@ -28,7 +31,12 @@ export const InicioPage: React.FC<InicioPageProps> = ({
   onNavigateToSocio,
 }) => {
   const { session, consumeBootstrapInicio, offlineSnapshotAt, t } = useAuth();
-  const { isOffline } = useOnlineStatus();
+  const { isOffline, isReadOnly } = useOnlineStatus();
+  const disabledTooltip = isOffline
+    ? OFFLINE_DISABLED_TOOLTIP
+    : isReadOnly
+      ? REAUTH_DISABLED_TOOLTIP
+      : undefined;
   const querySavedAt = useQuerySavedAt('getInicio', {});
   const initialInicio =
     getCached<InicioData>('getInicio', {}) ?? consumeBootstrapInicio() ?? null;
@@ -187,8 +195,8 @@ export const InicioPage: React.FC<InicioPageProps> = ({
 
         <button
           type="button"
-          disabled={loading || refreshing || isOffline}
-          title={isOffline ? OFFLINE_DISABLED_TOOLTIP : undefined}
+          disabled={loading || refreshing || isReadOnly}
+          title={disabledTooltip}
           onClick={() => void fetchInicio(true, true)}
           className="min-h-[38px] px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD3CC] text-[#18201B] hover:bg-[#F3F5F3] disabled:opacity-60 rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto shrink-0 cursor-pointer"
         >
